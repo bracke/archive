@@ -74,6 +74,17 @@ jobs:
         # rather than driving its .gpr with bare gprbuild.
         working-directory: archive/tests
         run: alr --non-interactive build
+      - name: Cache GNATprove proof results
+        # check_all runs gnatprove with --memcached-server=file:tests/proof/obj/gnatprove-cache,
+        # which keeps every proved result there. The key changes per commit so each
+        # run saves its fresh results; restore-keys brings back the latest earlier
+        # entry, so only the checks a commit touched are proved again.
+        uses: actions/cache@v6
+        with:
+          path: archive/tests/proof/obj/gnatprove-cache
+          key: ${{ runner.os }}-gnatprove-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-gnatprove-
       - name: Run archive release checker
         working-directory: archive
         # check_all runs from the archive root (Tests_Root finds tests/archive_tests.gpr);

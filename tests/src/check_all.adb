@@ -3594,6 +3594,16 @@ begin
          2 => new String'("--release"),
          3 => new String'("--"),
          4 => new String'("-f")]);
+   --  GNATprove speed. -j0 uses every core (gnatprove defaults to one).
+   --  Z3 goes first: it settles the nonlinear-arithmetic checks CVC5 can
+   --  spend thousands of steps on, and CVC5 still follows for the rest;
+   --  Alt-Ergo stays last, where its fast failures cost nothing.
+   --  --memcached-server=file:<dir> (no server involved) keeps every proved
+   --  result in the proof project's obj/gnatprove-cache and reuses it on
+   --  later runs, so after an edit only the touched checks are proved again;
+   --  CI saves and restores that folder between runs. The path must be
+   --  absolute and must exist.
+   Ada.Directories.Create_Path (Root & "/tests/proof/obj/gnatprove-cache");
    Run
      ("GNATprove",
       Root,
@@ -3602,7 +3612,10 @@ begin
        2 => new String'("tests/proof/archive_release_proof.gpr"),
        3 => new String'("-U"),
        4 => new String'("--level=0"),
-       5 => new String'("--mode=check")]);
+       5 => new String'("--mode=check"),
+       6 => new String'("-j0"),
+       7 => new String'("--prover=z3,cvc5,altergo"),
+       8 => new String'("--memcached-server=file:" & Root & "/tests/proof/obj/gnatprove-cache")]);
    Run ("packaged smoke test", Root, "./bin/archive", [1 => new String'("--headless-smoke")]);
    Run ("release report", Tests, "./bin/release_report", [1 => new String'("--check")]);
    Run
