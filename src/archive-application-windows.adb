@@ -327,7 +327,38 @@ package body Archive.Application.Windows is
       return Display /= "" or else Wayland_Display /= "" or else Comspec /= "";
    end Live_Display_Available;
 
-   function Vulkan_Runtime_Available return Boolean is
+   --  Whether GLFW finds a Vulkan loader, asked once per process: each ask
+   --  starts and stops GLFW, which is slow, and two asks under a virtual
+   --  display could disagree, so the capabilities and the live smoke plan
+   --  built from them (Default_Live_Smoke_Plan) could contradict each other.
+   protected Vulkan_Probe is
+      procedure Get (Known : out Boolean; Supported : out Boolean);
+      procedure Set (Supported : Boolean);
+   private
+      Probed : Boolean := False;
+      Answer : Boolean := False;
+   end Vulkan_Probe;
+
+   protected body Vulkan_Probe is
+      procedure Get (Known : out Boolean; Supported : out Boolean) is
+      begin
+         Known := Probed;
+         Supported := Answer;
+      end Get;
+
+      procedure Set (Supported : Boolean) is
+      begin
+         --  The first answer stays: a task that probed at the same time does
+         --  not replace it.
+         if not Probed then
+            Probed := True;
+            Answer := Supported;
+         end if;
+      end Set;
+   end Vulkan_Probe;
+
+   --  Start GLFW, ask whether Vulkan is supported, and stop it again.
+   function Probe_Vulkan return Boolean is
       Initialized : Boolean := False;
    begin
       Glfw.Init;
@@ -344,6 +375,18 @@ package body Archive.Application.Windows is
             Glfw.Shutdown;
          end if;
          return False;
+   end Probe_Vulkan;
+
+   function Vulkan_Runtime_Available return Boolean is
+      Known, Supported : Boolean;
+   begin
+      Vulkan_Probe.Get (Known, Supported);
+      if not Known then
+         --  Probed outside the protected object: starting GLFW may block.
+         Vulkan_Probe.Set (Probe_Vulkan);
+         Vulkan_Probe.Get (Known, Supported);
+      end if;
+      return Supported;
    end Vulkan_Runtime_Available;
 
    function Runtime_Capabilities return Desktop_Capabilities is
