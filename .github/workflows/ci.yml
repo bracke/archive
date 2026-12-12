@@ -50,8 +50,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libvulkan-dev \
-            libgdk-pixbuf-2.0-dev \
-            libglib2.0-dev \
             libgtk-3-dev \
             fonts-dejavu-core \
             mesa-vulkan-drivers \
@@ -107,8 +105,12 @@ jobs:
             --verbatim=archive
   macos-build-check:
     name: macOS native build check
-    # macos-latest is arm64; gnat_native=15.2.1 ships no aarch64-darwin binary.
-    runs-on: macos-15-intel
+    # Apple silicon, as the launcher's macos-latest job: it has a Metal device,
+    # so MoltenVK renders the live-runtime test with no software driver. The
+    # Intel runner had none, and Homebrew no longer bottles the mesa it needed
+    # there for Intel, so installing it compiled Python and Z3 for hours.
+    # gnat_native=15.2.1 ships no aarch64-darwin binary: this job pins 15.3.1.
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
         with: { path: archive }
@@ -119,7 +121,26 @@ jobs:
       - name: Set up Alire
         uses: alire-project/setup-alire@v6
         with:
-          toolchain: gnat_native=15.2.1 gprbuild
+          toolchain: gnat_native=15.3.1 gprbuild
+
+      - name: Pin the Apple silicon toolchain in this checkout
+        # No 15.2.1 exists for aarch64-darwin. Every crate in the closure pins
+        # gnat_native =15.2.1, so the solve would fail on the toolchain this
+        # job can have; this job's copies pin 15.3.1 instead (as the launcher's).
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          find . -name alire.toml -not -path "*/alire/*" -print0 |
+            xargs -0 grep -l 'gnat_native = "=15.2.1"' |
+            while read -r manifest; do
+              sed -i '' 's/gnat_native = "=15.2.1"/gnat_native = "=15.3.1"/' "$manifest"
+              echo "pinned 15.3.1 in $manifest"
+            done
+          # GCC otherwise links against the Command Line Tools SDK, whose
+          # library stubs name architectures the selected Xcode's ld does not
+          # know, and every link fails. The SDK of that Xcode matches its ld.
+          echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
 
       - name: Raise Alire solver timeout so slow runners get a complete solution
         # Default solver.timeout is 5 s (+10 s grace); a large graph on a slow
@@ -131,21 +152,11 @@ jobs:
 
       - name: Install system libraries (macOS)
         run: |
-          # Use the runner image's coherent Homebrew snapshot, as files does. A
-          # brew update moved gdk-pixbuf onto openssl@4, which has no Intel bottle,
-          # and building it from source ran past the job timeout.
+          # Use the runner image's coherent Homebrew snapshot, as files does.
           export HOMEBREW_NO_AUTO_UPDATE=1
-          # The Intel image can keep a dangling openssl@1.1 link that makes an
-          # otherwise successful openssl upgrade report failure.
-          brew unlink openssl@1.1 || true
-          if [ -L /usr/local/bin/openssl ] &&
-             [[ "$(readlink /usr/local/bin/openssl)" == *openssl@1.1* ]]; then
-            unlink /usr/local/bin/openssl
-          fi
-          # MoltenVK provides the Vulkan loader/ICD on macOS; gdk-pixbuf (which
-          # pulls in glib) satisfies the thumbnail-decoding switches.
+          # MoltenVK provides the Vulkan loader/ICD on macOS.
           # openssl@3: httpclient's TLS bridge (i18n's download_tzdb links it).
-          brew install vulkan-headers vulkan-loader molten-vk glfw gdk-pixbuf openssl@3
+          brew install vulkan-headers vulkan-loader molten-vk glfw openssl@3
           echo "LIBRARY_PATH=$(brew --prefix)/lib:$(brew --prefix openssl@3)/lib" >> "$GITHUB_ENV"
       - name: Build archive on macOS
         working-directory: archive
@@ -158,15 +169,7 @@ jobs:
           I18N_DATA_DIR: ${{ github.workspace }}/i18n/share/i18n
         run: |
           alr --non-interactive build
-          # The Intel runner has no Metal device, and MoltenVK aborts the process
-          # when the live-runtime test creates a Vulkan instance there. Mesa's
-          # lavapipe software driver renders instead, as in files' CI.
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install mesa || echo "::warning::could not install Homebrew mesa"
-          icd="$(ls "$(brew --prefix)"/{share,etc}/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -1)"
-          if [ -n "$icd" ]; then
-            export VK_ICD_FILENAMES="$icd"
-          fi
-          echo "VK_ICD_FILENAMES=${VK_ICD_FILENAMES:-<unset>}"
+          # MoltenVK renders the live-runtime test on this runner's Metal device.
           ./bin/archive_tests
 
   windows-build-check:
@@ -197,7 +200,7 @@ jobs:
         run: |
           # Alire's gnat_native is a mingw-w64 toolchain, so its `ld` needs mingw
           # import libraries. Take every library from the MSYS2 installation
-          # preinstalled on the runner. vulkan-loader/glib2/gdk-pixbuf2/glfw
+          # preinstalled on the runner. vulkan-loader/glfw
           # satisfy the Windows linker switches; openssl is httpclient's TLS
           # bridge (i18n's download_tzdb links it).
           pacman() { /c/msys64/usr/bin/pacman "$@"; }
@@ -216,8 +219,6 @@ jobs:
           # (-lglfw3 finds libglfw3.dll.a), so its C runtime is the DLL's own
           # business and the mingw-w64 toolchain links it like any other DLL.
           packages="mingw-w64-x86_64-vulkan-loader
-                    mingw-w64-x86_64-glib2
-                    mingw-w64-x86_64-gdk-pixbuf2
                     mingw-w64-ucrt-x86_64-glfw
                     mingw-w64-x86_64-openssl"
 
