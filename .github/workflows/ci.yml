@@ -50,8 +50,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libvulkan-dev \
-            libgdk-pixbuf-2.0-dev \
-            libglib2.0-dev \
             libgtk-3-dev \
             fonts-dejavu-core \
             mesa-vulkan-drivers \
@@ -131,9 +129,9 @@ jobs:
 
       - name: Install system libraries (macOS)
         run: |
-          # Use the runner image's coherent Homebrew snapshot, as files does. A
-          # brew update moved gdk-pixbuf onto openssl@4, which has no Intel bottle,
-          # and building it from source ran past the job timeout.
+          # Use the runner image's coherent Homebrew snapshot, as files does: a
+          # brew update can move a formula onto a dependency with no Intel bottle,
+          # and building that from source runs past the job timeout.
           export HOMEBREW_NO_AUTO_UPDATE=1
           # The Intel image can keep a dangling openssl@1.1 link that makes an
           # otherwise successful openssl upgrade report failure.
@@ -142,10 +140,9 @@ jobs:
              [[ "$(readlink /usr/local/bin/openssl)" == *openssl@1.1* ]]; then
             unlink /usr/local/bin/openssl
           fi
-          # MoltenVK provides the Vulkan loader/ICD on macOS; gdk-pixbuf (which
-          # pulls in glib) satisfies the thumbnail-decoding switches.
+          # MoltenVK provides the Vulkan loader/ICD on macOS.
           # openssl@3: httpclient's TLS bridge (i18n's download_tzdb links it).
-          brew install vulkan-headers vulkan-loader molten-vk glfw gdk-pixbuf openssl@3
+          brew install vulkan-headers vulkan-loader molten-vk glfw openssl@3
           echo "LIBRARY_PATH=$(brew --prefix)/lib:$(brew --prefix openssl@3)/lib" >> "$GITHUB_ENV"
       - name: Build archive on macOS
         working-directory: archive
@@ -197,7 +194,7 @@ jobs:
         run: |
           # Alire's gnat_native is a mingw-w64 toolchain, so its `ld` needs mingw
           # import libraries. Take every library from the MSYS2 installation
-          # preinstalled on the runner. vulkan-loader/glib2/gdk-pixbuf2/glfw
+          # preinstalled on the runner. vulkan-loader/glfw
           # satisfy the Windows linker switches; openssl is httpclient's TLS
           # bridge (i18n's download_tzdb links it).
           pacman() { /c/msys64/usr/bin/pacman "$@"; }
@@ -216,8 +213,6 @@ jobs:
           # (-lglfw3 finds libglfw3.dll.a), so its C runtime is the DLL's own
           # business and the mingw-w64 toolchain links it like any other DLL.
           packages="mingw-w64-x86_64-vulkan-loader
-                    mingw-w64-x86_64-glib2
-                    mingw-w64-x86_64-gdk-pixbuf2
                     mingw-w64-ucrt-x86_64-glfw
                     mingw-w64-x86_64-openssl"
 
