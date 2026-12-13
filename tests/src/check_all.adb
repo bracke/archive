@@ -671,7 +671,6 @@ procedure Check_All is
       end if;
 
       Require_Catalog_Key (Catalog, "application.title");
-      Require_Catalog_Key (Catalog, "application.version");
       Require_Catalog_Key (Catalog, "help.summary");
       Require_Catalog_Key (Catalog, "runtime.backend.headless");
       Require_Catalog_Key (Catalog, "format.tar.name");
@@ -903,10 +902,11 @@ procedure Check_All is
                end;
             end if;
          end loop;
-         --  A translated language has every message but the version line.
+         --  A translated language has every message: --version comes from the
+         --  crate's config, so the catalogue has no untranslated version line.
          for Language of Translated loop
-            if Prefix = Language and then Count /= Base_Key_Count - 1 then
-               Fail (Path & ": " & Natural'Image (Count) & " messages of" & Natural'Image (Base_Key_Count - 1));
+            if Prefix = Language and then Count /= Base_Key_Count then
+               Fail (Path & ": " & Natural'Image (Count) & " messages of" & Natural'Image (Base_Key_Count));
             end if;
          end loop;
          if Project_Tools.Processes.Run_Status
@@ -959,6 +959,24 @@ procedure Check_All is
          Fail (Path & ": missing required text: " & Text);
       end if;
    end Require_Document_Text;
+
+   --  The version alire.toml declares: its `version = "..."` line, or ""
+   --  when it has none.
+   function Manifest_Version return String is
+      Content : constant String := To_String (Read_Text_File (Root & "/alire.toml"));
+      Key     : constant String := ASCII.LF & "version = """;
+      First   : constant Natural := Ada.Strings.Fixed.Index (Content, Key);
+   begin
+      if First = 0 then
+         return "";
+      end if;
+      declare
+         Start : constant Positive := First + Key'Length;
+         Stop  : constant Natural := Ada.Strings.Fixed.Index (Content (Start .. Content'Last), """");
+      begin
+         return (if Stop = 0 then "" else Content (Start .. Stop - 1));
+      end;
+   end Manifest_Version;
 
    procedure Forbid_Document_Text
      (Relative_Path : String;
@@ -1346,8 +1364,12 @@ procedure Check_All is
         ("docs/release-guide.md", "CI must delegate to the Ada `tests/bin/check_all` workflow");
       Require_Document_Text
         ("CONTRIBUTING.md", "use `tarlib` for TAR reading and writing");
-      Require_Document_Text
-        ("CHANGELOG.md", "0.1.0-dev");
+      --  The changelog has a heading for the version alire.toml declares.
+      if Manifest_Version = "" then
+         Fail ("alire.toml: no version line");
+      else
+         Require_Document_Text ("CHANGELOG.md", "## " & Manifest_Version);
+      end if;
       Require_Document_Text
         ("README.md", "RAR4 stored archives are supported for browsing, preview, verification, and extraction.");
       Require_Document_Text

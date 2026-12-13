@@ -3,6 +3,7 @@ with Ada.Strings.Unbounded;
 with Ada.Text_IO;
 
 with Archive.Localization;
+with Archive_Config;
 with Archive.Application.Windows;
 with Archive.GUI_Runtime;
 with Archive.Operations.Opening;
@@ -51,9 +52,11 @@ package body Archive.Application is
         & Option ("cli.help.option.help");
    end Help_Text;
 
+   --  The crate's name and version from alire.toml, through Alire's
+   --  generated config, so a release's version bump needs no other edit.
    function Version_Text return String is
    begin
-      return Archive.Localization.Text ("application.version", "en");
+      return Archive_Config.Crate_Name & " " & Archive_Config.Crate_Version;
    end Version_Text;
 
    function Runtime_Smoke_Report (Locale : String := "en") return String is
