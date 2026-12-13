@@ -1,18 +1,28 @@
---  Bundle the i18n dependency's generated locale data (share/i18n) into this
---  crate's share tree, so a deployed bin/archive finds it at Exe/../share/i18n.
---  The load-only i18n serves formatting from those files at runtime; i18n ships
---  no committed data (its own pre-build action regenerates share/i18n from the
---  pinned CLDR subset), so this copies the freshly generated tree from wherever
---  Alire resolved i18n to.
+--  Bundle the part of the i18n dependency's generated locale data (share/i18n)
+--  that archive reads into this crate's share tree, so a deployed bin/archive
+--  finds it at Exe/../share/i18n. i18n ships no committed data (its own
+--  pre-build action regenerates share/i18n from the pinned CLDR subset), so
+--  this copies the freshly generated files from wherever Alire resolved i18n to.
+--
+--  archive reads none of it today. Its i18n use is the messages runtime, and
+--  its one Render call (Archive.Localization.Render_Text) passes no arguments,
+--  so no number, date, plural, unit or currency formatting ever runs: traced
+--  across the test suite and the headless modes in five locales (en_US, de_DE,
+--  da_DK, ar_EG, ja_JP), no data file is even looked up; locale fallback in
+--  messages uses i18n's compiled-in tables. Normalization, collation,
+--  segmentation, transforms, emoji annotations and person names are not even
+--  linked. The whole tree is about 313 MB. Needed is therefore empty, and the
+--  tool removes a share/i18n an earlier whole-tree bundle left, so a package
+--  made from share/ does not carry it. Add a name to Needed when archive
+--  starts using a data set (formats.i18ndata, say, once a message formats a
+--  number or picks a plural); i18n resolves each data set on its own.
 --
 --  Its own standalone project (tools/i18n_bundle/bundle_i18n_data.gpr) so it
 --  builds with plain gprbuild and stays out of the app's bin; the archive
 --  post-build actions build then run it (see alire.toml). It runs from the
 --  archive crate root, so the relative paths below resolve there. Idempotent: it
---  re-copies only when the source is newer. When no source is found it warns
---  and leaves the tree alone; the release check (tools/release_check) then
---  fails the release if share/i18n is absent, so a broken package cannot ship
---  silently.
+--  re-copies only when a source is newer. When a data set is needed but no
+--  source is found it warns and leaves the tree alone.
 
 with Ada.Calendar;             use type Ada.Calendar.Time;
 with Ada.Directories;          use Ada.Directories;
@@ -24,7 +34,13 @@ with GNAT.OS_Lib;
 procedure Bundle_I18n_Data is
 
    Dest   : constant String := "share/i18n";
+   --  Present in every generated tree: how a source tree is recognised.
    Marker : constant String := "formats.i18ndata";
+
+   --  The data sets archive reads, as i18n names its files: none (see above).
+   type Name_Access is access constant String;
+   type Name_List is array (Positive range <>) of Name_Access;
+   Needed : constant Name_List := [];
 
    function File_Present (Path : String) return Boolean is
      (Exists (Path) and then Kind (Path) = Ordinary_File);
@@ -96,56 +112,84 @@ procedure Bundle_I18n_Data is
       return "";
    end Find_Source;
 
-   procedure Copy_Tree (Source, Target : String) is
+   --  How many entries Dir holds, "." and ".." aside.
+   function Entry_Count (Dir : String) return Natural is
       Search : Search_Type;
       Item   : Directory_Entry_Type;
+      Count  : Natural := 0;
    begin
-      Create_Path (Target);
-      Start_Search (Search, Source, "");
+      Start_Search (Search, Dir, "");
       while More_Entries (Search) loop
          Get_Next_Entry (Search, Item);
-         declare
-            Name : constant String := Simple_Name (Item);
-         begin
-            if Name /= "." and then Name /= ".." then
-               if Kind (Item) = Directory then
-                  Copy_Tree (Full_Name (Item), Target & "/" & Name);
-               else
-                  Copy_File (Full_Name (Item), Target & "/" & Name);
-               end if;
-            end if;
-         end;
+         if Simple_Name (Item) /= "." and then Simple_Name (Item) /= ".." then
+            Count := Count + 1;
+         end if;
       end loop;
       End_Search (Search);
-   end Copy_Tree;
+      return Count;
+   end Entry_Count;
 
-   Source : constant String := Find_Source;
+   --  Whether Dest already holds exactly the Needed files, each at least as
+   --  new as its source; an older, whole-tree bundle does not qualify.
+   function Up_To_Date (Source : String) return Boolean is
+   begin
+      if not Exists (Dest) or else Kind (Dest) /= Directory or else Entry_Count (Dest) /= Needed'Length then
+         return False;
+      end if;
+      for Name of Needed loop
+         if not File_Present (Dest & "/" & Name.all)
+           or else Modification_Time (Source & "/" & Name.all) > Modification_Time (Dest & "/" & Name.all)
+         then
+            return False;
+         end if;
+      end loop;
+      return True;
+   end Up_To_Date;
 
 begin
-   if Source = "" then
-      Put_Line
-        (Standard_Error,
-         "bundle_i18n_data: i18n share/i18n not found (I18N_DATA_DIR, the i18n");
-      Put_Line
-        (Standard_Error,
-         "  dependency on GPR_PROJECT_PATH, or a workspace sibling); locale data");
-      Put_Line
-        (Standard_Error,
-         "  NOT bundled. release_check enforces its presence before a release.");
+   --  Nothing to bundle: no share/i18n at all, not even an empty one.
+   if Needed'Length = 0 then
+      if Exists (Dest) then
+         Delete_Tree (Dest);
+         Put_Line ("bundle_i18n_data: archive reads no i18n data; removed " & Dest);
+      end if;
       return;
    end if;
 
-   --  Idempotent: skip when the bundled marker is at least as new as the source.
-   if File_Present (Dest & "/" & Marker)
-     and then Modification_Time (Source & "/" & Marker)
-                <= Modification_Time (Dest & "/" & Marker)
-   then
-      return;
-   end if;
+   declare
+      Source : constant String := Find_Source;
+   begin
+      if Source = "" then
+         Put_Line
+           (Standard_Error,
+            "bundle_i18n_data: i18n share/i18n not found (I18N_DATA_DIR, the i18n");
+         Put_Line
+           (Standard_Error,
+            "  dependency on GPR_PROJECT_PATH, or a workspace sibling); locale data");
+         Put_Line (Standard_Error, "  NOT bundled.");
+         return;
+      end if;
 
-   if Exists (Dest) then
-      Delete_Tree (Dest);
-   end if;
-   Copy_Tree (Source, Dest);
-   Put_Line ("bundle_i18n_data: bundled " & Source & " -> " & Dest);
+      for Name of Needed loop
+         if not File_Present (Source & "/" & Name.all) then
+            Put_Line
+              (Standard_Error, "bundle_i18n_data: " & Source & "/" & Name.all & " not found; locale data NOT bundled");
+            return;
+         end if;
+      end loop;
+
+      --  Idempotent: nothing to do when the bundle is already current.
+      if Up_To_Date (Source) then
+         return;
+      end if;
+
+      if Exists (Dest) then
+         Delete_Tree (Dest);
+      end if;
+      Create_Path (Dest);
+      for Name of Needed loop
+         Copy_File (Source & "/" & Name.all, Dest & "/" & Name.all);
+      end loop;
+      Put_Line ("bundle_i18n_data: bundled" & Needed'Length'Image & " data set(s) from " & Source & " -> " & Dest);
+   end;
 end Bundle_I18n_Data;

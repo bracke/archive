@@ -1,5 +1,5 @@
---  Standalone build helper: copies the i18n dependency's generated locale data
---  into the archive crate's share/i18n tree. Deliberately its own project with no
+--  Standalone build helper: copies the i18n data sets archive reads (none
+--  today) into the archive crate's share/i18n tree. Deliberately its own project with no
 --  dependencies, so it builds with plain gprbuild (no Alire solve) and lands in
 --  tools/i18n_bundle/bin -- NOT the app's bin -- so `alr install` never ships it.
 --  Built and run by the archive post-build actions (see ../../alire.toml).

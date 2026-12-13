@@ -1362,9 +1362,9 @@ begin
    Require_File (Root & "/alire.toml");
    Require_File (Root & "/archive.gpr");
    Require_File (Root & "/share/archive.catalog");
-   --  The load-only i18n serves formatting from data files at runtime, so a
-   --  release must bundle them (tools/i18n_bundle, run post-build).
-   Require_File (Root & "/share/i18n/formats.i18ndata");
+   --  No share/i18n: archive reads none of i18n's data files (its messages
+   --  take no arguments, so nothing is formatted), and tools/i18n_bundle
+   --  bundles none. Require each one here if it starts bundling some.
    Require_File (Root & "/docs/IMPLEMENTATION_PLAN.md");
    Require_File (Root & "/docs/FORMAT_SUPPORT.md");
    Require_File (Root & "/docs/check-all-workflow.md");

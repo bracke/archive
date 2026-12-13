@@ -17,3 +17,6 @@
 - archive writes startup failures, a missing font and crashes to `archive/archive.log` in the system's log folder.
 - On Windows archive is linked for the GUI subsystem, so no console window opens beside it; started from a shell,
   it writes to that shell's console.
+- The packages no longer carry i18n's locale data (313 MB unpacked, about 330 MB installed by the `.deb`): archive
+  reads none of it, since its messages take no arguments and so format nothing. `tools/i18n_bundle` bundles only
+  the data sets listed in its `Needed` list, none today, and removes a `share/i18n` an earlier build left.

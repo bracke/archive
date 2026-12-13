@@ -69,7 +69,8 @@ jobs:
       - name: Build archive
         # Generates the gitignored Alire configs for the path-pinned siblings,
         # runs i18n's pre-build regeneration (download_tzdb links OpenSSL) and
-        # the post-build bundle of i18n data into archive/share/i18n.
+        # the post-build i18n bundle step (tools/i18n_bundle), which bundles
+        # none of that data: archive reads none of it.
         working-directory: archive
         run: alr --non-interactive build
       - name: Build the test crate
@@ -110,7 +111,8 @@ jobs:
             --verbatim=archive
 
       # The downloadable package: the release-profile program and share/ (the
-      # catalogue, the locale data and the icon, found at bin/../share), with
+      # catalogue and the icon, found at bin/../share; no i18n data, which
+      # archive does not read), with
       # packaging/INSTALL.md. Only on main, v* tags and manual runs. A tag
       # must name the version alire.toml declares. The installers are made
       # from the same staged tree by tests/bin/package_installers (built with
@@ -288,7 +290,8 @@ jobs:
           ./bin/archive_tests
 
       # The downloadable package: the release-profile program and share/ (the
-      # catalogue, the locale data and the icon, found at bin/../share), with
+      # catalogue and the icon, found at bin/../share; no i18n data, which
+      # archive does not read), with
       # packaging/INSTALL.md. Only on main, v* tags and manual runs. A tag
       # must name the version alire.toml declares. The installers are made
       # from the same staged tree by tests/bin/package_installers (built with
@@ -534,7 +537,8 @@ jobs:
           ./bin/archive_tests.exe
 
       # The downloadable package: the release-profile program and share/ (the
-      # catalogue, the locale data and the icon, found at bin/../share), with
+      # catalogue and the icon, found at bin/../share; no i18n data, which
+      # archive does not read), with
       # packaging/INSTALL.md. Only on main, v* tags and manual runs. A tag
       # must name the version alire.toml declares. The installers are made
       # from the same staged tree by tests/bin/package_installers (built with
