@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-dev
+## 0.1.0 - 2026-12-13
 
 - Added the initial `archive` application crate and `archive_tests` tooling crate.
 - Added format-neutral archive model, command model, settings facade, localization facade, and snapshot surfaces.
