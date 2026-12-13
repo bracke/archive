@@ -35,10 +35,20 @@ package body Archive.Application is
       return Result;
    end Parse_Run_Configuration;
 
-   function Help_Text (Locale : String := "en") return String is
+   function Help_Text (Locale : String := "") return String is
+      function Line (Key : String) return String is (Archive.Localization.Text (Key, Locale));
+      --  An option's line, indented under the usage as files writes it; the
+      --  catalog's own value would lose leading blanks to its trimming.
+      function Option (Key : String) return String is (ASCII.LF & "  " & Line (Key));
    begin
-      return Archive.Localization.Text ("help.summary", Locale) & ASCII.LF
-        & "Usage: archive [--help] [--version] [--headless-smoke] [--headless-gui] [--live-smoke] [ARCHIVE...]";
+      return Line ("help.summary") & ASCII.LF
+        & Line ("cli.help.usage") & ASCII.LF
+        & Line ("cli.help.archive")
+        & Option ("cli.help.option.headless_smoke")
+        & Option ("cli.help.option.headless_gui")
+        & Option ("cli.help.option.live_smoke")
+        & Option ("cli.help.option.version")
+        & Option ("cli.help.option.help");
    end Help_Text;
 
    function Version_Text return String is
@@ -82,7 +92,7 @@ package body Archive.Application is
    end First_Path_Or_Empty;
 
    function Headless_GUI_Report
-     (Locale       : String := "en";
+     (Locale       : String := "";
       Initial_Path : String := "") return String
    is
       Runtime : Archive.GUI_Runtime.Runtime_State;
@@ -98,7 +108,7 @@ package body Archive.Application is
    end Live_Smoke_Report;
 
    function Desktop_Shell_Report
-     (Locale       : String := "en";
+     (Locale       : String := "";
       Initial_Path : String := "") return String
    is
       Runtime : Archive.GUI_Runtime.Runtime_State;

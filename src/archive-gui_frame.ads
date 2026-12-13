@@ -32,6 +32,14 @@ package Archive.GUI_Frame is
 
    function Build (Shell : Archive.UI.Shell_Snapshot) return Frame;
 
+   --  Mirror a frame for a right-to-left interface: every command reflected
+   --  across the vertical centre of a frame Width pixels wide
+   --  (Guikit.Mirroring.Mirror), text kept in its reading order.
+   --
+   --  @param Item The frame, drawn left to right.
+   --  @param Width The frame's width in pixels.
+   procedure Mirror (Item : in out Frame; Width : Natural);
+
    --  One toolbar button where the frame draws it. Drawing and click
    --  hit-testing both come from Toolbar_Buttons, so they cannot disagree.
    type Toolbar_Button is record

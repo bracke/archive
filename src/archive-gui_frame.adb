@@ -1,11 +1,13 @@
 with Ada.Strings.Unbounded;
 
-with Guikit.Bidi;
 with Guikit.Layout;
 with Guikit.List_Panel;
+with Guikit.Mirroring;
+with Guikit.Text_Fields;
 with Guikit.Widgets;
 
 with Archive.Archives.Entries;
+with Archive.Folding;
 with Archive.Model;
 with Archive.Settings;
 with Archive.View_Snapshots.Command_Surfaces;
@@ -200,6 +202,7 @@ package body Archive.GUI_Frame is
       Name_W : constant Natural := (if W > 360 then W / 3 else W / 2);
       Size_W : constant Natural := 96;
       Type_W : constant Natural := 140;
+      Time_W : constant Natural := 180;
       Rest_X : constant Natural := X + Name_W;
    begin
       Result (Guikit.Item_Grid.Name_Column) := (X => X, Width => Name_W);
@@ -208,6 +211,9 @@ package body Archive.GUI_Frame is
       end if;
       if W > Name_W + Size_W + Type_W then
          Result (Guikit.Item_Grid.Filetype_Column) := (X => Rest_X + Size_W, Width => Type_W);
+      end if;
+      if W > Name_W + Size_W + Type_W + Time_W then
+         Result (Guikit.Item_Grid.Modified_Column) := (X => Rest_X + Size_W + Type_W, Width => Time_W);
       end if;
       return Result;
    end Detail_Columns;
@@ -299,8 +305,8 @@ package body Archive.GUI_Frame is
                if View = Guikit.Item_Grid.Details then
                   Guikit.Item_Grid.Draw_Details_Row
                     (Result.Rectangles, Result.Text, Tips, Shell.Layout.Content_W, H, Cell, 20,
-                     To_Unbounded_String (""), Row.Size_Text, Row.Kind_Text,
-                     Row.Method_Text, Row.Path_Text, To_Unbounded_String (""),
+                     Row.Modified_Text, Row.Size_Text, Row.Kind_Text,
+                     Row.Method_Text, Row.Path_Text, Row.Modified_Tooltip,
                      To_Unbounded_String (""), Row.Synthetic, Guikit.Draw.Text_Color,
                      Guikit.Draw.Muted_Text_Color, Guikit.Draw.Border_Color);
                end if;
@@ -336,9 +342,11 @@ package body Archive.GUI_Frame is
           Overlay        => True,
           Wrap_Selection => True,
           Placeholder    => Shell.Command_Palette_Label,
-          Empty_State    => Shell.Status_Text,
+          Empty_State    => Shell.Command_Palette_Empty,
           Title          => Shell.Command_Palette_Label,
-          Close_Label    => <>));
+          Close_Label    => Shell.Close_Label));
+      --  The query matches as files' does: full case folding over NFC.
+      Guikit.Command_Palette.Set_Folding (Palette, Archive.Folding.Fold);
       Guikit.Command_Palette.Set_Commands (Palette, Commands);
       Guikit.Command_Palette.Set_Query (Palette, To_String (Shell.Command_Palette_Filter));
       Guikit.Command_Palette.Select_First (Palette);
@@ -512,7 +520,7 @@ package body Archive.GUI_Frame is
           Status          => Shell.Settings.Status_Text,
           Status_Is_Error => False,
           Switch_Tooltip  => To_Unbounded_String (""),
-          Close_Label     => <>));
+          Close_Label     => Shell.Close_Label));
       Guikit.Settings_Panel.Set_Fields (Panel, Fields);
       --  Back to where the keyboard left the panel: its section, then its
       --  focused field.
@@ -702,30 +710,42 @@ package body Archive.GUI_Frame is
             Guikit.Draw.Overlay_Color, Guikit.Draw.Border_Color);
          Add_Text (Result.Overlay_Text, W / 4 + 16, H / 4 + 16, W / 2 - 32, 24, Shell.Dialog.Title);
          if Shell.Dialog.Takes_Path then
-            --  The dialog's one field: the typed path with a caret after it,
-            --  and what to do with it underneath.
+            --  The dialog's one field: the typed path, scrolled so its caret
+            --  shows, with the caret where the drawn text has it (on the left
+            --  of a right-to-left path's text), and what to do underneath.
             declare
                Line_H  : constant Positive := Archive.UI.Default_Line_Height;
                Field_X : constant Natural := W / 4 + 16;
                Field_Y : constant Natural := H / 4 + 56;
                Field_W : constant Natural := (if W / 2 > 32 then W / 2 - 32 else 0);
                Field_H : constant Natural := Line_H + 8;
-               Cell_W  : constant Positive := Guikit.Layout.Caret_Advance_Width (Line_H);
-               --  The caret follows the last character typed as it is drawn:
-               --  on the left of a right-to-left path's text.
-               Typed_W : constant Natural :=
-                 Guikit.Bidi.Caret_Column
-                   (To_String (Shell.Dialog.Text), Length (Shell.Dialog.Text),
-                    Columns   => (if Field_W > 12 then (Field_W - 12) / Cell_W else 0))
-                 * Cell_W;
+               Text_W  : constant Natural := (if Field_W > 12 then Field_W - 12 else 0);
+               Typed   : constant String := To_String (Shell.Dialog.Text);
+               View    : constant Guikit.Text_Fields.View :=
+                 Guikit.Text_Fields.View_Of (Typed, Shell.Dialog.Cursor, Text_W, Line_H, Caret_Width => 2);
             begin
                Guikit.Widgets.Draw_Input_Field
                  (Result.Overlay_Rectangles, W, H, Field_X, Field_Y, Field_W, Field_H,
                   Guikit.Draw.Input_Color, Guikit.Draw.Selection_Color);
-               Add_Text (Result.Overlay_Text, Field_X + 6, Field_Y + 4, Field_W - 12, Line_H, Shell.Dialog.Text);
+               if Text_W > 0 and then Typed'Length > View.Skip_Bytes then
+                  Result.Overlay_Text.Append
+                    (Guikit.Draw.Text_Command'
+                       (X            => Field_X + 6,
+                        Y            => Field_Y + 4,
+                        Width        => Text_W,
+                        Height       => Line_H,
+                        Text         => To_Unbounded_String (Typed (Typed'First + View.Skip_Bytes .. Typed'Last)),
+                        Color        => Guikit.Draw.Text_Color,
+                        Truncated    => False,
+                        Scale_To_Box => False,
+                        Align_End    => False,
+                        Italic       => False,
+                        Mirror_Glyph => False,
+                        Cut_Columns  => View.Cut_Columns));
+               end if;
                Guikit.Widgets.Draw_Caret
-                 (Result.Overlay_Rectangles, W, H, Natural'Min (Field_X + 6 + Typed_W, Field_X + Field_W - 4),
-                  Field_Y + 4, 2, Line_H, Guikit.Draw.Text_Color);
+                 (Result.Overlay_Rectangles, W, H, Field_X + 6 + View.Caret_X, Field_Y + 4, 2, Line_H,
+                  Guikit.Draw.Text_Color);
                Add_Text
                  (Result.Overlay_Text, Field_X, Field_Y + Field_H + 8, Field_W, Line_H, Shell.Dialog.Hint,
                   Guikit.Draw.Muted_Text_Color);
@@ -794,4 +814,15 @@ package body Archive.GUI_Frame is
          Accessibility_Count => Nodes,
          Vertex_Count        => Natural (Batch.Vertices.Length));
    end Validate;
+   procedure Mirror (Item : in out Frame; Width : Natural) is
+   begin
+      Guikit.Mirroring.Mirror (Item.Rectangles, Width);
+      Guikit.Mirroring.Mirror (Item.Triangles, Width);
+      Guikit.Mirroring.Mirror (Item.Text, Width);
+      Guikit.Mirroring.Mirror (Item.Icons, Width);
+      Guikit.Mirroring.Mirror (Item.Overlay_Rectangles, Width);
+      Guikit.Mirroring.Mirror (Item.Overlay_Text, Width);
+      Guikit.Mirroring.Mirror (Item.Accessibility, Width);
+   end Mirror;
+
 end Archive.GUI_Frame;

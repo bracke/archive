@@ -79,6 +79,10 @@ package Archive.UI is
       Kind           : Archive.Archives.Entries.Entry_Kind := Archive.Archives.Entries.Unknown;
       Kind_Text      : Archive.Types.UString;
       Size_Text      : Archive.Types.UString;
+      Modified_Text  : Archive.Types.UString;
+      --  The modified time as a listing shows it (today, the weekday, the
+      --  date), and in full for its tooltip; both "" when the format keeps none.
+      Modified_Tooltip : Archive.Types.UString;
       Method_Text    : Archive.Types.UString;
       Path_Text      : Archive.Types.UString;
       Selected       : Boolean := False;
@@ -118,6 +122,8 @@ package Archive.UI is
       --  True for a dialog that asks for a path, typed into its one field.
       Text            : Archive.Types.UString;
       --  The path typed so far.
+      Cursor          : Natural := 0;
+      --  The caret in Text, a zero-based byte offset.
       Hint            : Archive.Types.UString;
       --  What to do with the field, shown under it.
    end record;
@@ -284,6 +290,10 @@ package Archive.UI is
       Breadcrumb_Label     : Archive.Types.UString;
       Preview_Label        : Archive.Types.UString;
       Command_Palette_Label : Archive.Types.UString;
+      Command_Palette_Empty : Archive.Types.UString;
+      --  What the palette shows when no command matches the query.
+      Close_Label          : Archive.Types.UString;
+      --  The close button's name on the palette and the settings panel.
       Command_Palette_Filter : Archive.Types.UString;
       --  The palette's typed query.
       Command_Palette_Moves : Integer := 0;

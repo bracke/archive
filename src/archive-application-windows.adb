@@ -6,6 +6,7 @@ with Guikit.Draw;
 with Guikit.Error_Log;
 with Guikit.Input;
 with Guikit.Layout;
+with Guikit.Mirroring;
 with Guikit.Text;
 with Guikit.Utf8;
 
@@ -16,6 +17,7 @@ with Glfw;
 with Glfw.Input.Keys;
 with Glfw.Input.Mouse;
 with Glfw.Windows;
+with Glfw.Windows.Clipboard;
 with Glfw.Windows.Vulkan;
 
 with Archive.GUI_Frame;
@@ -145,6 +147,8 @@ package body Archive.Application.Windows is
 
    type Desktop_Window is new Glfw.Windows.Window with record
       Pending     : Input_Event_Vectors.Vector;
+      Copies_Seen : Natural := 0;
+      --  The model's copies already written to the system clipboard.
       Mouse_X     : Integer := 0;
       Mouse_Y     : Integer := 0;
       Have_Press  : Boolean := False;
@@ -220,6 +224,25 @@ package body Archive.Application.Windows is
       if Action = Glfw.Input.Keys.Release or else Code = Guikit.Input.Key_Unknown then
          return;
       end if;
+      --  Ctrl+V pastes the system clipboard into the field that takes typing,
+      --  as typed text: one line, its control characters dropped.
+      if Code = Guikit.Input.Key_V and then Mods.Control and then not (Mods.Alt or else Mods.Super) then
+         declare
+            Pasted : constant String := Glfw.Windows.Clipboard.Get (Object);
+            Line   : Unbounded_String;
+         begin
+            for C of Pasted loop
+               exit when C in ASCII.LF | ASCII.CR;
+               if Character'Pos (C) >= Character'Pos (' ') and then C /= ASCII.DEL then
+                  Append (Line, C);
+               end if;
+            end loop;
+            if Length (Line) > 0 then
+               Object.Pending.Append (Input_Event'(Kind => Text_Input, Text => Line, others => <>));
+            end if;
+         end;
+         return;
+      end if;
       Object.Pending.Append
         (Input_Event'
            (Kind      => Key_Input,
@@ -289,19 +312,45 @@ package body Archive.Application.Windows is
      (Handle  : not null access Desktop_Window;
       Runtime : in out Archive.GUI_Runtime.Runtime_State)
    is
+      use type Guikit.Input.Key_Code;
       Events : constant Input_Event_Vectors.Vector := Handle.Pending;
+      Mirrored : constant Boolean := Guikit.Mirroring.Mirrored_Layout;
+      Width    : Glfw.Size := 0;
+      Height   : Glfw.Size := 0;
    begin
       Handle.Pending.Clear;
+      Handle.Get_Size (Width, Height);
       for Event of Events loop
          case Event.Kind is
             when Key_Input =>
-               Archive.GUI_Runtime.Key_Pressed (Runtime, Event.Key, Event.Modifiers);
+               --  A mirrored window's left is the reading order's end: the
+               --  arrows move the selection the way they point, but a caret
+               --  in a field keeps the text's own order.
+               Archive.GUI_Runtime.Key_Pressed
+                 (Runtime,
+                  (if Mirrored and then not Archive.GUI_Runtime.Editing_Text (Runtime)
+                     and then Event.Key in Guikit.Input.Key_Left | Guikit.Input.Key_Right
+                   then (if Event.Key = Guikit.Input.Key_Left then Guikit.Input.Key_Right
+                         else Guikit.Input.Key_Left)
+                   else Event.Key),
+                  Event.Modifiers);
             when Text_Input =>
                Archive.GUI_Runtime.Text_Typed (Runtime, To_String (Event.Text));
             when Click_Input =>
-               Archive.GUI_Runtime.Clicked (Runtime, Event.X, Event.Y, Event.Double, Event.Modifiers);
+               --  The frame is laid out left to right and mirrored only
+               --  when presented, so the pointer is reflected back.
+               Archive.GUI_Runtime.Clicked
+                 (Runtime,
+                  (if Mirrored and then Event.X in 0 .. Integer (Width)
+                   then Guikit.Mirroring.Mirror_X (Event.X, Natural (Width)) else Event.X),
+                  Event.Y, Event.Double, Event.Modifiers);
          end case;
       end loop;
+      --  A copy the model made is the system clipboard's too.
+      if Archive.GUI_Runtime.Copy_Count (Runtime) /= Handle.Copies_Seen then
+         Handle.Copies_Seen := Archive.GUI_Runtime.Copy_Count (Runtime);
+         Glfw.Windows.Clipboard.Set (Handle, Archive.GUI_Runtime.Last_Copy_Text (Runtime));
+      end if;
    end Drain_Input;
 
    procedure Free_Window is new Ada.Unchecked_Deallocation
@@ -501,6 +550,11 @@ package body Archive.Application.Windows is
          Height   => Natural (Height));
 
       Cache.Cached_Frame := Archive.GUI_Runtime.Render_Frame (Runtime);
+      --  A right-to-left interface is drawn left to right, then mirrored
+      --  once here, as files does (Guikit.Mirroring).
+      if Guikit.Mirroring.Mirrored_Layout then
+         Archive.GUI_Frame.Mirror (Cache.Cached_Frame, Natural (Width));
+      end if;
       Cache.Last_Width := Natural (Width);
       Cache.Last_Height := Natural (Height);
       Cache.Cached_Revision := Archive.GUI_Runtime.Revision (Runtime);
@@ -718,6 +772,7 @@ package body Archive.Application.Windows is
    begin
       Glfw.Init;
       Initialized := True;
+      Guikit.Mirroring.Set_Mirrored_Layout (Archive.Localization.Layout_Is_Right_To_Left);
       Guikit.Vulkan.Configure_Window_Hints (Resizable => True, Visible => True);
       Handle := new Desktop_Window;
       Glfw.Windows.Init

@@ -1,7 +1,9 @@
+with Ada.Calendar;
 with Ada.Strings.Unbounded;
 
 with Archive.Archives.Capabilities;
 with Archive.Archives.Index;
+with Archive.Display_Text;
 with Archive.Localization;
 
 package body Archive.UI is
@@ -275,6 +277,7 @@ package body Archive.UI is
          Modal           => Dialog /= Archive.Model.No_Dialog,
          Takes_Path      => Dialog_Takes_Path (Dialog),
          Text            => To_Unbounded_String (Archive.Model.Dialog_Text (Model)),
+         Cursor          => Archive.Model.Dialog_Cursor (Model),
          Hint            => To_Unbounded_String (Locale_Text (Config, "ui.dialog.path_hint")));
    end Build_Dialog;
 
@@ -362,29 +365,51 @@ package body Archive.UI is
       end case;
    end Kind_Key;
 
-   function Method_Text (Method : Archive.Archives.Entries.Compression_Method) return String is
+   function Method_Key (Method : Archive.Archives.Entries.Compression_Method) return String is
    begin
       case Method is
-         when Archive.Archives.Entries.No_Compression => return "store";
-         when Archive.Archives.Entries.GZip_Deflate => return "gzip-deflate";
-         when Archive.Archives.Entries.Zip_Stored => return "zip-store";
-         when Archive.Archives.Entries.Zip_Deflate => return "zip-deflate";
-         when Archive.Archives.Entries.BZip2_Compression => return "bzip2";
-         when Archive.Archives.Entries.LZMA_Compression => return "lzma";
-         when Archive.Archives.Entries.Zstd_Compression => return "zstandard";
-         when Archive.Archives.Entries.PPMd_Compression => return "ppmd";
-         when Archive.Archives.Entries.Unsupported_Compression => return "unsupported";
-         when Archive.Archives.Entries.Unknown_Compression => return "unknown";
+         when Archive.Archives.Entries.No_Compression => return "entry.method.store";
+         when Archive.Archives.Entries.GZip_Deflate => return "entry.method.gzip_deflate";
+         when Archive.Archives.Entries.Zip_Stored => return "entry.method.zip_store";
+         when Archive.Archives.Entries.Zip_Deflate => return "entry.method.zip_deflate";
+         when Archive.Archives.Entries.BZip2_Compression => return "entry.method.bzip2";
+         when Archive.Archives.Entries.LZMA_Compression => return "entry.method.lzma";
+         when Archive.Archives.Entries.Zstd_Compression => return "entry.method.zstandard";
+         when Archive.Archives.Entries.PPMd_Compression => return "entry.method.ppmd";
+         when Archive.Archives.Entries.Unsupported_Compression => return "entry.method.unsupported";
+         when Archive.Archives.Entries.Unknown_Compression => return "entry.method.unknown";
       end case;
-   end Method_Text;
+   end Method_Key;
 
+   --  A size in the number locale's words ("1.2 MB", "1,2 MB"), or "" when
+   --  the format records none.
    function Size_Text (Size : Archive.Types.Optional_Size) return String is
+      use type Archive.Types.Uncompressed_Size;
    begin
       if Size.Present then
-         return Archive.Types.Uncompressed_Size'Image (Size.Value);
+         return Archive.Display_Text.Size_Text
+           ((if Size.Value > Archive.Types.Uncompressed_Size (Long_Long_Integer'Last)
+             then Long_Long_Integer'Last else Long_Long_Integer (Size.Value)));
       end if;
       return "";
    end Size_Text;
+
+   --  The entry's stored modification time as a listing shows it, and in
+   --  full; both "" when the format keeps none or it cannot be read.
+   procedure Modified_Texts
+     (Item    : Archive.Archives.Entries.Archive_Entry;
+      Listing : out Unbounded_String;
+      Full    : out Unbounded_String)
+   is
+      Moment : Ada.Calendar.Time;
+   begin
+      Listing := Null_Unbounded_String;
+      Full := Null_Unbounded_String;
+      if Archive.Display_Text.Epoch_Time (To_String (Item.Modified_Time), Moment) then
+         Listing := To_Unbounded_String (Archive.Display_Text.Humanized_Time_Text (Moment, Ada.Calendar.Clock));
+         Full := To_Unbounded_String (Archive.Display_Text.Full_Time_Text (Moment));
+      end if;
+   end Modified_Texts;
 
    function Row_Accessible_Description
      (Config : Shell_Configuration;
@@ -392,11 +417,28 @@ package body Archive.UI is
       Selected : Boolean)
       return String
    is
+      Locale : constant String := To_String (Config.Locale);
+      Base   : constant String :=
+        Archive.Localization.Text
+          ("ui.row.description",
+           Archive.Localization.Argument_List'
+             [(To_Unbounded_String ("name"), Item.Display_Name),
+              (To_Unbounded_String ("kind"), To_Unbounded_String (Locale_Text (Config, Kind_Key (Item.Kind))))],
+           Locale);
+      Sized  : constant String :=
+        (if Item.Uncompressed.Present
+         then Archive.Localization.Text
+                ("ui.row.description.size",
+                 Archive.Localization.Argument_List'
+                   [(To_Unbounded_String ("description"), To_Unbounded_String (Base)),
+                    (To_Unbounded_String ("size"), To_Unbounded_String (Size_Text (Item.Uncompressed)))],
+                 Locale)
+         else Base);
    begin
-      return To_String (Item.Display_Name)
-        & ", " & Locale_Text (Config, Kind_Key (Item.Kind))
-        & (if Item.Uncompressed.Present then ", " & Size_Text (Item.Uncompressed) & " bytes" else "")
-        & (if Selected then ", selected" else "");
+      return
+        (if Selected
+         then Archive.Localization.Text ("ui.row.description.selected", "description", Sized, Locale)
+         else Sized);
    end Row_Accessible_Description;
 
    function Build_Content_Rows
@@ -425,7 +467,10 @@ package body Archive.UI is
                  + (if Caps.Can_Verify then 1 else 0)
                  + (if Caps.Can_Rename then 1 else 0)
                  + (if Caps.Can_Remove then 1 else 0);
+               Modified      : Unbounded_String;
+               Modified_Full : Unbounded_String;
             begin
+               Modified_Texts (Item, Modified, Modified_Full);
                Result.Append
                  (Content_Row_Snapshot'
                     (Entry_Id    => Item.Id,
@@ -433,7 +478,9 @@ package body Archive.UI is
                      Kind        => Item.Kind,
                      Kind_Text   => To_Unbounded_String (Locale_Text (Config, Kind_Key (Item.Kind))),
                      Size_Text   => To_Unbounded_String (Size_Text (Item.Uncompressed)),
-                     Method_Text => To_Unbounded_String (Method_Text (Item.Method)),
+                     Modified_Text => Modified,
+                     Modified_Tooltip => Modified_Full,
+                     Method_Text => To_Unbounded_String (Locale_Text (Config, Method_Key (Item.Method))),
                      Path_Text   => Item.Original_Path,
                      Selected    => Selected,
                      Focused     => Archive.Model.Focused_Entry (Model) = Item.Id,
@@ -537,7 +584,7 @@ package body Archive.UI is
          State_Text      => To_Unbounded_String
            (Locale_Text (Config, Preview_State_Key)),
          Bytes_Text      => To_Unbounded_String
-           (Natural'Image (Result.Bytes_Used)),
+           (Archive.Display_Text.Size_Text (Long_Long_Integer (Result.Bytes_Used))),
          Truncated_Text  => To_Unbounded_String
            ((if Result.Truncated then Locale_Text (Config, "ui.preview.truncated") else "")));
    end Build_Preview_Panel;
@@ -745,6 +792,8 @@ package body Archive.UI is
          Breadcrumb_Label      => To_Unbounded_String (Locale_Text (Config, "ui.region.breadcrumb")),
          Preview_Label         => To_Unbounded_String (Locale_Text (Config, "ui.region.preview")),
          Command_Palette_Label => To_Unbounded_String (Locale_Text (Config, "ui.region.command_palette")),
+         Command_Palette_Empty => To_Unbounded_String (Locale_Text (Config, "ui.command_palette.empty")),
+         Close_Label           => To_Unbounded_String (Locale_Text (Config, "ui.close")),
          Command_Palette_Filter => To_Unbounded_String (Archive.Model.Command_Palette_Filter (Model)),
          Command_Palette_Moves => Archive.Model.Command_Palette_Selection (Model),
          Settings_Section      => Archive.Model.Settings_Section (Model),

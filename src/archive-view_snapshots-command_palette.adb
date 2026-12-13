@@ -1,22 +1,13 @@
-with Ada.Characters.Handling;
 with Ada.Containers;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;
 
+with Archive.Folding;
 with Archive.Localization;
 
 package body Archive.View_Snapshots.Command_Palette is
    use Ada.Strings.Unbounded;
    use type Ada.Containers.Count_Type;
-
-   function Lower (Value : String) return String is
-      Result : String := Value;
-   begin
-      for C of Result loop
-         C := Ada.Characters.Handling.To_Lower (C);
-      end loop;
-      return Result;
-   end Lower;
 
    function Matches
      (Name       : String;
@@ -24,11 +15,10 @@ package body Archive.View_Snapshots.Command_Palette is
       Filter     : String)
       return Boolean
    is
-      Needle : constant String := Lower (Filter);
+      Needle : constant String := Archive.Folding.Fold_Case (Filter);
    begin
-      return Needle = ""
-        or else Ada.Strings.Fixed.Index (Lower (Name), Needle) > 0
-        or else Ada.Strings.Fixed.Index (Lower (Identifier), Needle) > 0;
+      return Archive.Folding.Contains_Folded (Name, Needle)
+        or else Archive.Folding.Contains_Folded (Identifier, Needle);
    end Matches;
 
    function Build

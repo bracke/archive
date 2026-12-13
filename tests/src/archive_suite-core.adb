@@ -12714,7 +12714,7 @@ package body Archive_Suite.Core is
          Shell : constant Archive.UI.Shell_Snapshot :=
            Archive.UI.Build_Shell (Model, Config);
       begin
-         Assert (To_String (Shell.Title) = "archive", "ui shell title is localized");
+         Assert (To_String (Shell.Title) = "Archive", "ui shell title is localized");
          Assert (To_String (Shell.Status_Text) = "No archive open.", "ui shell status is localized");
          Assert (Natural (Shell.Menus.Sections.Length) = 7, "ui shell contains menus");
          Assert (Natural (Shell.Toolbar.Commands.Length) = 8, "ui shell contains toolbar commands");
@@ -14141,7 +14141,7 @@ package body Archive_Suite.Core is
          Assert (Validation.Ready, "gui runtime validates initial guikit shell");
          Assert (To_String (Validation.Reason_Key) = "runtime.ready",
                  "gui runtime reports stable ready reason");
-         Assert (To_String (Shell.Title) = "archive", "gui runtime builds localized shell title");
+         Assert (To_String (Shell.Title) = "Archive", "gui runtime builds localized shell title");
          Assert (Shell.Layout.Content_W > 0 and then Shell.Layout.Content_H > 0,
                  "gui runtime builds non-empty content layout");
          Assert (Natural (Shell.Menus.Sections.Length) > 0, "gui runtime exposes menus");

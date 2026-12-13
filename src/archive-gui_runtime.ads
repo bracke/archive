@@ -20,7 +20,7 @@ package Archive.GUI_Runtime is
 
    procedure Initialize
      (Runtime : out Runtime_State;
-      Locale  : String := "en";
+      Locale  : String := "";
       Width   : Natural := 1280;
       Height  : Natural := 800);
 
@@ -30,6 +30,27 @@ package Archive.GUI_Runtime is
    --  The model's change revision, read without copying the whole model, so the
    --  render loop can cheaply detect any state change per frame.
    function Revision (Runtime : Runtime_State) return Archive.Types.Generation_Id;
+
+   --  How many copies the model has made (Archive.Model.Copy_Count), read
+   --  without copying the model.
+   --
+   --  @param Runtime The runtime.
+   --  @return The number of completed copies.
+   function Copy_Count (Runtime : Runtime_State) return Natural;
+
+   --  The text the last copy made (Archive.Model.Last_Copy_Text).
+   --
+   --  @param Runtime The runtime.
+   --  @return The copied text, or "".
+   function Last_Copy_Text (Runtime : Runtime_State) return String;
+
+   --  Whether typed text goes into a field: a path dialog or the command
+   --  palette's query. Arrow keys then move a caret, not the selection, so a
+   --  mirrored window leaves them as they are.
+   --
+   --  @param Runtime The runtime.
+   --  @return True while a text field takes the keyboard.
+   function Editing_Text (Runtime : Runtime_State) return Boolean;
    procedure Start_Open_Archive
      (Runtime : in out Runtime_State;
       Path    : String);

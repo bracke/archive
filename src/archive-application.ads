@@ -19,15 +19,20 @@ package Archive.Application is
    end record;
 
    function Parse_Run_Configuration (Arguments : String_Vectors.Vector) return Run_Configuration;
-   function Help_Text (Locale : String := "en") return String;
+   --  The --help text in Locale's words: the summary, the usage line, what an
+   --  ARCHIVE argument does and one line per option, each option name as typed.
+   --
+   --  @param Locale A locale, or "" for the message locale.
+   --  @return The help text, its lines joined by LF.
+   function Help_Text (Locale : String := "") return String;
    function Version_Text return String;
    function Runtime_Smoke_Report (Locale : String := "en") return String;
    function Headless_GUI_Report
-     (Locale       : String := "en";
+     (Locale       : String := "";
       Initial_Path : String := "") return String;
    function Live_Smoke_Report return String;
    function Desktop_Shell_Report
-     (Locale       : String := "en";
+     (Locale       : String := "";
       Initial_Path : String := "") return String;
    procedure Run;
 end Archive.Application;

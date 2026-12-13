@@ -276,6 +276,25 @@ package Archive.Model is
    procedure Set_Dialog_Text
      (Model : in out Application_Model;
       Text  : String);
+   --  Set_Dialog_Text puts the caret at the end of the text.
+
+   --  The caret in the dialog's field, as a zero-based byte offset into
+   --  Dialog_Text: where typing inserts and deleting removes.
+   --
+   --  @param Model The application model.
+   --  @return The caret's byte offset, at most the text's length.
+   function Dialog_Cursor (Model : Application_Model) return Natural;
+
+   --  Set the dialog field's text and its caret together (an edit at the
+   --  caret).
+   --
+   --  @param Model The application model.
+   --  @param Text The field's new text.
+   --  @param Cursor The caret's byte offset, clamped to the text's length.
+   procedure Set_Dialog_Text
+     (Model  : in out Application_Model;
+      Text   : String;
+      Cursor : Natural);
 
    function Active_Dialog (Model : Application_Model) return Dialog_Kind;
    function Notification (Model : Application_Model) return Notification_Severity;
@@ -313,6 +332,13 @@ package Archive.Model is
    procedure Activate_Focused_Entry (Model : in out Application_Model);
    function Last_Copy_Kind (Model : Application_Model) return Copy_Result_Kind;
    function Last_Copy_Text (Model : Application_Model) return String;
+
+   --  How many copies have been made, so the window can tell a new copy of
+   --  the same text from the last one and write it to the system clipboard.
+   --
+   --  @param Model The application model.
+   --  @return The number of completed copies.
+   function Copy_Count (Model : Application_Model) return Natural;
    procedure Copy_Focused_Entry_Path (Model : in out Application_Model);
    procedure Copy_Focused_Entry_Information (Model : in out Application_Model);
 
@@ -450,11 +476,13 @@ private
       Settings_Key   : UString;
       Dialog         : Dialog_Kind := No_Dialog;
       Dialog_Input   : UString;
+      Dialog_Caret   : Natural := 0;
       Notice         : Notification_Severity := No_Notification;
       Notice_Key     : UString;
       Selection      : Archive.Selection.Selection_Model;
       Copy_Kind      : Copy_Result_Kind := No_Copy_Result;
       Copy_Text      : UString;
+      Copies         : Natural := 0;
       Extract_State  : Extraction_State := No_Extraction;
       Extract_Plan   : Archive.Extraction.Plans.Extraction_Plan;
       Last_Extract_Plan_Status : Archive.Extraction.Results.Plan_Execution_Status :=

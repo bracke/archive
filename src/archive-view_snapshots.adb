@@ -1,10 +1,10 @@
-with Ada.Characters.Handling;
 with Ada.Containers;
 with Ada.Containers.Vectors;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;
 
 with Archive.Archives.Entries;
+with Archive.Folding;
 
 package body Archive.View_Snapshots is
    use Ada.Strings.Unbounded;
@@ -13,15 +13,6 @@ package body Archive.View_Snapshots is
    use type Archive.Types.Entry_Id;
    use type Archive.Types.Uncompressed_Size;
    use type Archive.Types.Archive_Ordinal;
-
-   function Lower (Value : String) return String is
-      Result : String := Value;
-   begin
-      for C of Result loop
-         C := Ada.Characters.Handling.To_Lower (C);
-      end loop;
-      return Result;
-   end Lower;
 
    function Size_Value (Value : Archive.Types.Optional_Size) return Archive.Types.Uncompressed_Size is
    begin
@@ -37,11 +28,13 @@ package body Archive.View_Snapshots is
       return Projection_Result
    is
       Result : Projection_Result;
-      Filter : constant String := Lower (To_String (Request.Filter_Text));
+      --  Folded as files folds a filter: full Unicode case folding over NFC, so
+      --  "ÄR" finds "är" and a decomposed name matches the letters typed.
+      Filter : constant String := Archive.Folding.Fold_Case (To_String (Request.Filter_Text));
 
-      --  Each matching child is decorated once with the lowercased name and the
+      --  Each matching child is decorated once with the folded name and the
       --  numeric sort keys the comparison needs, so the sort neither re-resolves
-      --  the entry (Entry_For) nor re-lowercases its name on every comparison --
+      --  the entry (Entry_For) nor re-folds its name on every comparison --
       --  turning an O(children^2 log children) projection into O(children).
       type Sort_Row is record
          Id           : Archive.Types.Entry_Id;
@@ -126,7 +119,7 @@ package body Archive.View_Snapshots is
          declare
             Item : constant Archive.Archives.Entries.Archive_Entry :=
               Archive.Archives.Index.Entry_For (Index, Id);
-            Name_Lower : constant String := Lower (To_String (Item.Display_Name));
+            Name_Lower : constant String := Archive.Folding.Fold_Case (To_String (Item.Display_Name));
          begin
             if Filter = "" or else Ada.Strings.Fixed.Index (Name_Lower, Filter) > 0 then
                if Rows.Length < Ada.Containers.Count_Type (Request.Limit) then

@@ -15,6 +15,9 @@ begin
    --  What goes wrong is also written to archive's log file: started from a
    --  menu, the window has no visible standard error on Windows or macOS.
    Guikit.Error_Log.Open (Hostkit.Fs.Log_Directory, "archive");
+   --  Numbers, sizes, dates and the folding of names come from i18n's data
+   --  in archive's own share/i18n, found from the executable.
+   Archive.Localization.Locate_Locale_Data;
 
    Archive.Application.Run;
 exception

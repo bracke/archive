@@ -5,6 +5,7 @@ with Guikit.Command_Palette;
 with Guikit.Draw;
 with Guikit.Item_Grid;
 with Guikit.Settings_Panel;
+with Guikit.Utf8.Editing;
 
 with Archive.Localization;
 with Archive.Settings;
@@ -24,7 +25,7 @@ package body Archive.GUI_Runtime is
 
    procedure Initialize
      (Runtime : out Runtime_State;
-      Locale  : String := "en";
+      Locale  : String := "";
       Width   : Natural := 1280;
       Height  : Natural := 800)
    is
@@ -59,6 +60,15 @@ package body Archive.GUI_Runtime is
    begin
       return Archive.Model.Revision (Runtime.App_Model);
    end Revision;
+
+   function Copy_Count (Runtime : Runtime_State) return Natural is (Archive.Model.Copy_Count (Runtime.App_Model));
+
+   function Last_Copy_Text (Runtime : Runtime_State) return String is
+     (Archive.Model.Last_Copy_Text (Runtime.App_Model));
+
+   function Editing_Text (Runtime : Runtime_State) return Boolean is
+     (Archive.UI.Dialog_Takes_Path (Archive.Model.Active_Dialog (Runtime.App_Model))
+      or else Archive.Model.Active_Overlay (Runtime.App_Model) = Archive.Model.Command_Palette_Overlay);
 
    procedure Start_Open_Archive
      (Runtime : in out Runtime_State;
@@ -262,20 +272,57 @@ package body Archive.GUI_Runtime is
       return Result;
    end Complete_Extraction_Dialog;
 
-   --  Text without its last UTF-8 character.
-   function Without_Last (Text : String) return String is
-      Last : Natural := Text'Last;
+   --  Edit the dialog's path field from the keyboard, as files' text fields
+   --  are edited: the caret moves by character (a code point and the marks
+   --  after it) or, with Ctrl, by word; Home and End go to the ends;
+   --  Backspace and Delete remove a character or, with Ctrl, a word.
+   --  Returns False for a key the field does not take.
+   function Edit_Dialog_Field
+     (Runtime : in out Runtime_State;
+      Key     : Guikit.Input.Key_Code;
+      By_Word : Boolean)
+      return Boolean
+   is
+      use type Guikit.Input.Key_Code;
+      Text     : constant String := Archive.Model.Dialog_Text (Runtime.App_Model);
+      Cursor   : constant Natural := Archive.Model.Dialog_Cursor (Runtime.App_Model);
+      New_Text : Unbounded_String;
+      Caret    : Natural := Cursor;
    begin
-      if Text'Length = 0 then
-         return Text;
-      end if;
-      while Last > Text'First
-        and then Character'Pos (Text (Last)) in 16#80# .. 16#BF#
-      loop
-         Last := Last - 1;
-      end loop;
-      return Text (Text'First .. Last - 1);
-   end Without_Last;
+      case Key is
+         when Guikit.Input.Key_Left =>
+            Caret :=
+              (if By_Word then Guikit.Utf8.Editing.Previous_Word_Boundary (Text, Cursor)
+               else Guikit.Utf8.Editing.Previous_Boundary (Text, Cursor));
+         when Guikit.Input.Key_Right =>
+            Caret :=
+              (if By_Word then Guikit.Utf8.Editing.Next_Word_Boundary (Text, Cursor)
+               else Guikit.Utf8.Editing.Next_Boundary (Text, Cursor));
+         when Guikit.Input.Key_Home =>
+            Caret := 0;
+         when Guikit.Input.Key_End =>
+            Caret := Text'Length;
+         when Guikit.Input.Key_Backspace | Guikit.Input.Key_Delete =>
+            Guikit.Utf8.Editing.Delete_At
+              (Text, Cursor, Backward => Key = Guikit.Input.Key_Backspace, By_Word => By_Word,
+               New_Text => New_Text, New_Cursor => Caret);
+            Archive.Model.Set_Dialog_Text (Runtime.App_Model, To_String (New_Text), Caret);
+            return True;
+         when others =>
+            return False;
+      end case;
+      Archive.Model.Set_Dialog_Text (Runtime.App_Model, Text, Caret);
+      return True;
+   end Edit_Dialog_Field;
+
+   --  The palette's query without its last character (or, By_Word, word).
+   function Query_Without_Last (Text : String; By_Word : Boolean) return String is
+      New_Text : Unbounded_String;
+      Caret    : Natural;
+   begin
+      Guikit.Utf8.Editing.Delete_At (Text, Text'Length, True, By_Word, New_Text, Caret);
+      return To_String (New_Text);
+   end Query_Without_Last;
 
    --  Answer the open path dialog with the typed path.
    procedure Commit_Dialog (Runtime : in out Runtime_State) is
@@ -379,6 +426,8 @@ package body Archive.GUI_Runtime is
       use type Guikit.Input.Key_Code;
       use type Guikit.Input.Modifier_Set;
       Plain   : constant Boolean := Modifiers = Guikit.Input.No_Modifiers;
+      Control_Only : constant Guikit.Input.Modifier_Set :=
+        [Guikit.Input.Control_Key => True, others => False];
       Ignored : Archive.UI.Dispatch_Result;
    begin
       if Archive.Model.Toolbar_Overflow_Open (Runtime.App_Model) and then Key = Guikit.Input.Key_Escape then
@@ -439,22 +488,23 @@ package body Archive.GUI_Runtime is
             end if;
          end;
       end if;
-      if Archive.UI.Dialog_Takes_Path (Archive.Model.Active_Dialog (Runtime.App_Model)) and then Plain then
-         if Key = Guikit.Input.Key_Backspace then
-            Archive.Model.Set_Dialog_Text
-              (Runtime.App_Model, Without_Last (Archive.Model.Dialog_Text (Runtime.App_Model)));
-            return;
-         elsif Key = Guikit.Input.Key_Return then
+      if Archive.UI.Dialog_Takes_Path (Archive.Model.Active_Dialog (Runtime.App_Model))
+        and then (Plain or else Modifiers = Control_Only)
+      then
+         if Key = Guikit.Input.Key_Return and then Plain then
             Commit_Dialog (Runtime);
+            return;
+         elsif Edit_Dialog_Field (Runtime, Key, By_Word => not Plain) then
             return;
          end if;
       elsif Archive.Model.Active_Overlay (Runtime.App_Model) = Archive.Model.Command_Palette_Overlay
-        and then Plain
+        and then (Plain or else (Modifiers = Control_Only and then Key = Guikit.Input.Key_Backspace))
       then
          case Key is
             when Guikit.Input.Key_Backspace =>
                Archive.Model.Set_Command_Palette_Filter
-                 (Runtime.App_Model, Without_Last (Archive.Model.Command_Palette_Filter (Runtime.App_Model)));
+                 (Runtime.App_Model,
+                  Query_Without_Last (Archive.Model.Command_Palette_Filter (Runtime.App_Model), By_Word => not Plain));
                return;
             when Guikit.Input.Key_Up =>
                Archive.Model.Move_Command_Palette_Selection (Runtime.App_Model, -1);
@@ -477,7 +527,14 @@ package body Archive.GUI_Runtime is
       Text    : String) is
    begin
       if Archive.UI.Dialog_Takes_Path (Archive.Model.Active_Dialog (Runtime.App_Model)) then
-         Archive.Model.Set_Dialog_Text (Runtime.App_Model, Archive.Model.Dialog_Text (Runtime.App_Model) & Text);
+         declare
+            Cursor : constant Natural := Archive.Model.Dialog_Cursor (Runtime.App_Model);
+         begin
+            Archive.Model.Set_Dialog_Text
+              (Runtime.App_Model,
+               Guikit.Utf8.Editing.Insert_At (Archive.Model.Dialog_Text (Runtime.App_Model), Cursor, Text),
+               Cursor + Text'Length);
+         end;
       elsif Archive.Model.Active_Overlay (Runtime.App_Model) = Archive.Model.Command_Palette_Overlay then
          Archive.Model.Set_Command_Palette_Filter
            (Runtime.App_Model, Archive.Model.Command_Palette_Filter (Runtime.App_Model) & Text);
@@ -641,6 +698,13 @@ package body Archive.GUI_Runtime is
         & " menus=" & Natural'Image (Natural (Shell.Menus.Sections.Length))
         & " toolbar=" & Natural'Image (Natural (Shell.Toolbar.Commands.Length))
         & " status=" & To_String (Shell.Status_Text)
+        --  The first listed entry as the view writes it, in the user's
+        --  locale: its name, kind, size and modified time.
+        & (if Shell.Content_Rows.Is_Empty then ""
+           else " first_entry=" & To_String (Shell.Content_Rows.First_Element.Name)
+                & "|" & To_String (Shell.Content_Rows.First_Element.Kind_Text)
+                & "|" & To_String (Shell.Content_Rows.First_Element.Size_Text)
+                & "|" & To_String (Shell.Content_Rows.First_Element.Modified_Text))
         & " backend=" & Archive.Localization.Text ("runtime.backend.headless", To_String (Runtime.Config.Locale))
         & " rectangles=" & Natural'Image (Frame_Check.Rectangle_Count)
         & " text=" & Natural'Image (Frame_Check.Text_Count)

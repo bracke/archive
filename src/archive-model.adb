@@ -725,6 +725,21 @@ package body Archive.Model is
    is
    begin
       Model.Dialog_Input := To_Unbounded_String (Text);
+      Model.Dialog_Caret := Text'Length;
+      Touch (Model);
+   end Set_Dialog_Text;
+
+   function Dialog_Cursor (Model : Application_Model) return Natural is
+     (Natural'Min (Model.Dialog_Caret, Length (Model.Dialog_Input)));
+
+   procedure Set_Dialog_Text
+     (Model  : in out Application_Model;
+      Text   : String;
+      Cursor : Natural)
+   is
+   begin
+      Model.Dialog_Input := To_Unbounded_String (Text);
+      Model.Dialog_Caret := Natural'Min (Cursor, Text'Length);
       Touch (Model);
    end Set_Dialog_Text;
 
@@ -738,6 +753,7 @@ package body Archive.Model is
    begin
       Model.Dialog := Dialog;
       Model.Dialog_Input := Null_Unbounded_String;
+      Model.Dialog_Caret := 0;
       Model.Overlay := No_Overlay;
       Model.Focus := Content_Focus;
       Touch (Model);
@@ -874,6 +890,8 @@ package body Archive.Model is
 
    function Last_Copy_Text (Model : Application_Model) return String is (To_String (Model.Copy_Text));
 
+   function Copy_Count (Model : Application_Model) return Natural is (Model.Copies);
+
    function Focused_Item (Model : Application_Model) return Archive.Archives.Entries.Archive_Entry is
    begin
       if Model.Index_Present
@@ -890,6 +908,7 @@ package body Archive.Model is
       if Item.Id /= Archive.Types.No_Entry then
          Model.Copy_Kind := Entry_Path_Copy;
          Model.Copy_Text := Item.Original_Path;
+         Model.Copies := Model.Copies + 1;
          Publish_Notification (Model, Info_Notification, "ui.notification.copy_complete");
       end if;
       Touch (Model);
@@ -905,6 +924,7 @@ package body Archive.Model is
              ("id=" & Archive.Types.Entry_Id'Image (Item.Id)
               & ASCII.LF & "name=" & To_String (Item.Display_Name)
               & ASCII.LF & "path=" & To_String (Item.Original_Path));
+         Model.Copies := Model.Copies + 1;
          Publish_Notification (Model, Info_Notification, "ui.notification.copy_complete");
       end if;
       Touch (Model);
