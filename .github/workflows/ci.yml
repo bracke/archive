@@ -314,11 +314,29 @@ jobs:
         # in the i18n checkout); the test binary is not next to the bundled copy.
         env:
           I18N_DATA_DIR: ${{ github.workspace }}/i18n/share/i18n
+          MATRIX_OS: ${{ matrix.os }}
         run: |
           alr --non-interactive build
           # MoltenVK renders the live-runtime test on Apple silicon's Metal
-          # device; on Intel, with no Metal device, the live window is skipped.
-          ./bin/archive_tests
+          # device. The Intel runner has none, and the suite's Vulkan probe
+          # aborted the process there (Abort trap: 6) when the loader started
+          # MoltenVK: its driver is hidden from the loader for the suite, so the
+          # probe finds no Vulkan and the live window is skipped. Should the
+          # suite still die, macOS's crash report names where.
+          if [ "$MATRIX_OS" = "macos-15-intel" ]; then
+            export VK_DRIVER_FILES=/nonexistent/no-vulkan-driver.json
+            export VK_ICD_FILENAMES=/nonexistent/no-vulkan-driver.json
+          fi
+          status=0
+          ./bin/archive_tests || status=$?
+          if [ "$status" -ne 0 ]; then
+            for report in $(ls -t ~/Library/Logs/DiagnosticReports/archive_tests* 2>/dev/null | head -1); do
+              echo "::group::crash report $report"
+              head -120 "$report"
+              echo "::endgroup::"
+            done
+          fi
+          exit "$status"
 
       # The downloadable package: the release-profile program and share/ (the
       # catalogues, the locale data and the icon, found at bin/../share), with
