@@ -1,0 +1,8 @@
+ast.details.size.unit.bytes = bytes
+ast.time.weekday.monday = llunes
+ast.time.weekday.tuesday = martes
+ast.time.weekday.wednesday = miércoles
+ast.time.weekday.thursday = xueves
+ast.time.weekday.friday = vienres
+ast.time.weekday.saturday = sábadu
+ast.time.weekday.sunday = domingu

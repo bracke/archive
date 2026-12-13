@@ -1,6 +1,7 @@
 with AUnit.Test_Cases;
 
 with Archive_Suite.Core;
+with Archive_Suite.Text;
 
 package body Archive_Suite is
    type Root_Test_Case is new AUnit.Test_Cases.Test_Case with null record;
@@ -23,6 +24,7 @@ package body Archive_Suite is
    begin
       Result.Add_Test (new Root_Test_Case);
       Result.Add_Test (Archive_Suite.Core.Suite);
+      Result.Add_Test (Archive_Suite.Text.Suite);
       return Result;
    end Suite;
 end Archive_Suite;

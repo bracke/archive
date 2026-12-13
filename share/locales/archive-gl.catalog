@@ -1,0 +1,8 @@
+gl.details.size.unit.bytes = byte
+gl.time.weekday.monday = luns
+gl.time.weekday.tuesday = martes
+gl.time.weekday.wednesday = mércores
+gl.time.weekday.thursday = xoves
+gl.time.weekday.friday = venres
+gl.time.weekday.saturday = sábado
+gl.time.weekday.sunday = domingo

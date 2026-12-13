@@ -17,6 +17,13 @@
 - archive writes startup failures, a missing font and crashes to `archive/archive.log` in the system's log folder.
 - On Windows archive is linked for the GUI subsystem, so no console window opens beside it; started from a shell,
   it writes to that shell's console.
-- The packages no longer carry i18n's locale data (313 MB unpacked, about 330 MB installed by the `.deb`): archive
-  reads none of it, since its messages take no arguments and so format nothing. `tools/i18n_bundle` bundles only
-  the data sets listed in its `Needed` list, none today, and removes a `share/i18n` an earlier build left.
+- archive handles text as files does: its catalogue is translated into Danish, German, Dutch, Finnish, French,
+  Italian, Norwegian Bokmål, Swedish, Spanish, Portuguese, Hebrew, Yiddish, Arabic, Persian and Urdu
+  (`share/locales/archive-<locale>.catalog`, with CLDR's date names for 188 more locales), in the locale LC_ALL,
+  LC_MESSAGES or LANG names, falling back from region to language to English; `--help` and the window included.
+  Sizes and modified times are written in the locale's words and digits (humanize, i18n), a details view shows
+  the modified time, names are filtered with full Unicode case folding over NFC, the path field edits at a caret,
+  copies reach the system clipboard and Ctrl+V pastes, and an Arabic, Persian, Urdu, Hebrew or Yiddish interface
+  is drawn mirrored. The translations are machine-made and unreviewed.
+- The packages carry the three i18n data sets archive reads (formats, units, normalization: 64 MB of the 313 MB
+  tree); `tools/i18n_bundle` bundles exactly those.

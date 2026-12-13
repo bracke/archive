@@ -1,0 +1,7 @@
+cy.time.weekday.monday = Dydd Llun
+cy.time.weekday.tuesday = Dydd Mawrth
+cy.time.weekday.wednesday = Dydd Mercher
+cy.time.weekday.thursday = Dydd Iau
+cy.time.weekday.friday = Dydd Gwener
+cy.time.weekday.saturday = Dydd Sadwrn
+cy.time.weekday.sunday = Dydd Sul

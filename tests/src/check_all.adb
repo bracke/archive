@@ -4,6 +4,7 @@ with Ada.Directories;
 with Ada.Exceptions;
 with Ada.Streams;
 with Ada.Streams.Stream_IO;
+with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;
 with Ada.Text_IO;
 with Interfaces;
@@ -23,6 +24,7 @@ with Archive.Extraction.Paths;
 with Archive.Verification.CRC32;
 with Archive_Icons;
 
+with Project_Tools.Files;
 with Project_Tools.Processes;
 with Project_Tools.Text;
 with Tarlib;
@@ -832,6 +834,117 @@ procedure Check_All is
       Require_Catalog_Key (Catalog, "settings.window_maximized");
       Require_Catalog_Key (Catalog, "settings.status.ready");
    end Check_Catalogs;
+
+   --  share/locales, as files checks its own: every catalog is
+   --  archive-<locale>.catalog and holds keys of that locale only, each one
+   --  the default catalog has and none twice; the fully translated locales
+   --  hold every message; and messages' catalog_check finds the default
+   --  catalog consistent (the program's name "archive" kept as typed) and
+   --  every locale's {arguments} the default's.
+   procedure Check_Locale_Catalogs is
+      Base_Path : constant String := Root & "/share/archive.catalog";
+      Base      : constant String := To_String (Read_Text_File (Base_Path));
+      Locales   : constant Project_Tools.Files.Path_List :=
+        Project_Tools.Files.List_Tree (Root & "/share/locales", "*.catalog");
+      --  The languages files translates in full, and so archive.
+      Translated : constant array (1 .. 15) of String (1 .. 2) :=
+        ["da", "de", "nl", "fi", "fr", "it", "nb", "sv", "es", "pt", "he", "yi", "ar", "fa", "ur"];
+      Tool_Dir  : constant String := Root & "/../messages/tools/catalog_check";
+      Tool      : constant String := Tool_Dir & "/bin/catalog_check";
+
+      --  The keys of the default catalog, "key" without "en.".
+      function Base_Key_Count return Natural is
+         Count : Natural := 0;
+      begin
+         for Index in Base'First .. Base'Last - 2 loop
+            if (Index = Base'First or else Base (Index - 1) = ASCII.LF) and then Base (Index .. Index + 2) = "en." then
+               Count := Count + 1;
+            end if;
+         end loop;
+         return Count;
+      end Base_Key_Count;
+
+      procedure Check_One (Path : String) is
+         Simple  : constant String := Ada.Directories.Simple_Name (Path);
+         Content : constant String := To_String (Read_Text_File (Path));
+         Prefix  : constant String :=
+           (if Simple'Length > 16 and then Simple (Simple'First .. Simple'First + 7) = "archive-"
+            then Simple (Simple'First + 8 .. Simple'Last - 8) else "");
+         Seen    : Unbounded_String := To_Unbounded_String (String'[1 => ASCII.LF]);
+         Count   : Natural := 0;
+         First   : Positive := Content'First;
+      begin
+         if Prefix = "" or else Simple (Simple'Last - 7 .. Simple'Last) /= ".catalog" then
+            Fail (Path & ": a locale catalog is named archive-<locale>.catalog");
+         end if;
+         for Index in Content'Range loop
+            if Content (Index) = ASCII.LF then
+               declare
+                  Line   : constant String := Content (First .. Index - 1);
+                  Equals : constant Natural := Ada.Strings.Fixed.Index (Line, " = ");
+               begin
+                  First := Index + 1;
+                  if Line /= "" then
+                     if Equals = 0 or else not Starts_With (Line, Prefix & ".") then
+                        Fail (Path & ": not a """ & Prefix & ".key = value"" line: " & Line);
+                     end if;
+                     declare
+                        Key : constant String := Line (Line'First + Prefix'Length + 1 .. Equals - 1);
+                     begin
+                        if not Contains (Base, ASCII.LF & "en." & Key & " = ") then
+                           Fail (Path & ": " & Key & " is not a key of share/archive.catalog");
+                        elsif Contains (To_String (Seen), ASCII.LF & Key & ASCII.LF) then
+                           Fail (Path & ": " & Key & " is given twice");
+                        end if;
+                        Append (Seen, Key & ASCII.LF);
+                        Count := Count + 1;
+                     end;
+                  end if;
+               end;
+            end if;
+         end loop;
+         --  A translated language has every message but the version line.
+         for Language of Translated loop
+            if Prefix = Language and then Count /= Base_Key_Count - 1 then
+               Fail (Path & ": " & Natural'Image (Count) & " messages of" & Natural'Image (Base_Key_Count - 1));
+            end if;
+         end loop;
+         if Project_Tools.Processes.Run_Status
+              (Label   => "catalog_check " & Simple,
+               Dir     => Tool_Dir,
+               Program => Tool,
+               Args    =>
+                 GNAT.OS_Lib.Argument_List'
+                   [new String'(Path), new String'("--base=" & Base_Path), new String'("--arguments-only")],
+               Quiet   => True) /= 0
+         then
+            Fail (Path & ": its {arguments} differ from share/archive.catalog's (catalog_check)");
+         end if;
+      end Check_One;
+   begin
+      Run ("catalog_check build", Tool_Dir, Alr, [new String'("--non-interactive"), new String'("build")]);
+      if Project_Tools.Processes.Run_Status
+           (Label   => "catalog_check archive.catalog",
+            Dir     => Tool_Dir,
+            Program => Tool,
+            Args    => GNAT.OS_Lib.Argument_List'[new String'(Base_Path), new String'("--verbatim=archive")],
+            Quiet   => True) /= 0
+      then
+         Fail (Base_Path & ": the message catalogue check failed (catalog_check)");
+      end if;
+      --  Fewer than this and the locales folder is no longer found.
+      if Locales'Length < 200 then
+         Fail ("share/locales holds" & Natural'Image (Locales'Length) & " catalogs; 203 expected");
+      end if;
+      for Path of Locales loop
+         Check_One (To_String (Path));
+      end loop;
+      for Language of Translated loop
+         if not Ada.Directories.Exists (Root & "/share/locales/archive-" & Language & ".catalog") then
+            Fail ("share/locales/archive-" & Language & ".catalog: a translated language is missing");
+         end if;
+      end loop;
+   end Check_Locale_Catalogs;
 
    procedure Require_Document_Text
      (Relative_Path : String;
@@ -3606,6 +3719,7 @@ begin
    Check_Architecture;
    Check_Packaging;
    Check_Catalogs;
+   Check_Locale_Catalogs;
    Check_Documentation;
    Check_Fixtures;
    Check_Corpus;

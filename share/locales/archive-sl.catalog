@@ -1,0 +1,8 @@
+sl.details.size.unit.bytes = bajtov
+sl.time.weekday.monday = ponedeljek
+sl.time.weekday.tuesday = torek
+sl.time.weekday.wednesday = sreda
+sl.time.weekday.thursday = četrtek
+sl.time.weekday.friday = petek
+sl.time.weekday.saturday = sobota
+sl.time.weekday.sunday = nedelja

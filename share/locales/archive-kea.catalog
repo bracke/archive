@@ -1,0 +1,8 @@
+kea.details.size.unit.bytes = B
+kea.time.weekday.monday = sigunda-fera
+kea.time.weekday.tuesday = tersa-fera
+kea.time.weekday.wednesday = kuarta-fera
+kea.time.weekday.thursday = kinta-fera
+kea.time.weekday.friday = sesta-fera
+kea.time.weekday.saturday = sabadu
+kea.time.weekday.sunday = dumingu

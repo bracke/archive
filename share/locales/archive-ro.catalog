@@ -1,0 +1,8 @@
+ro.details.size.unit.bytes = B
+ro.time.weekday.monday = luni
+ro.time.weekday.tuesday = marți
+ro.time.weekday.wednesday = miercuri
+ro.time.weekday.thursday = joi
+ro.time.weekday.friday = vineri
+ro.time.weekday.saturday = sâmbătă
+ro.time.weekday.sunday = duminică

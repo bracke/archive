@@ -1,0 +1,7 @@
+nn.time.weekday.monday = måndag
+nn.time.weekday.tuesday = tysdag
+nn.time.weekday.wednesday = onsdag
+nn.time.weekday.thursday = torsdag
+nn.time.weekday.friday = fredag
+nn.time.weekday.saturday = laurdag
+nn.time.weekday.sunday = søndag

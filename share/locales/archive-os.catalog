@@ -1,0 +1,7 @@
+os.time.weekday.monday = къуырисӕр
+os.time.weekday.tuesday = дыццӕг
+os.time.weekday.wednesday = ӕртыццӕг
+os.time.weekday.thursday = цыппӕрӕм
+os.time.weekday.friday = майрӕмбон
+os.time.weekday.saturday = сабат
+os.time.weekday.sunday = хуыцаубон

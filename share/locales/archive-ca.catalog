@@ -1,0 +1,8 @@
+ca.details.size.unit.bytes = B
+ca.time.weekday.monday = dilluns
+ca.time.weekday.tuesday = dimarts
+ca.time.weekday.wednesday = dimecres
+ca.time.weekday.thursday = dijous
+ca.time.weekday.friday = divendres
+ca.time.weekday.saturday = dissabte
+ca.time.weekday.sunday = diumenge

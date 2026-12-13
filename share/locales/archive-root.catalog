@@ -1,0 +1,8 @@
+root.details.size.unit.bytes = byte
+root.time.weekday.monday = Mon
+root.time.weekday.tuesday = Tue
+root.time.weekday.wednesday = Wed
+root.time.weekday.thursday = Thu
+root.time.weekday.friday = Fri
+root.time.weekday.saturday = Sat
+root.time.weekday.sunday = Sun

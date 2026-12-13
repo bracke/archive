@@ -1,0 +1,8 @@
+ko.details.size.unit.bytes = byte
+ko.time.weekday.monday = 월요일
+ko.time.weekday.tuesday = 화요일
+ko.time.weekday.wednesday = 수요일
+ko.time.weekday.thursday = 목요일
+ko.time.weekday.friday = 금요일
+ko.time.weekday.saturday = 토요일
+ko.time.weekday.sunday = 일요일
