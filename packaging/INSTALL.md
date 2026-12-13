@@ -23,8 +23,8 @@ Privacy & Security.
 The rest of this file is about the plain archive, which this file comes in:
 
 - `bin/archive` (`bin\archive.exe` on Windows): the program.
-- `share/`: the message catalogue and the icon. Keep it next to `bin/`: the
-  program looks for `share/` one level above its own folder.
+- `share/`: the message catalogues, the locale data and the icon. Keep it next
+  to `bin/`: the program looks for `share/` one level above its own folder.
 
 Unpack it anywhere and start `bin/archive`, optionally with the archive to
 open (`bin/archive ~/Downloads/sources.tar.gz`). Run `bin/archive --help`

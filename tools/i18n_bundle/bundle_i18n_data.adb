@@ -4,18 +4,17 @@
 --  pre-build action regenerates share/i18n from the pinned CLDR subset), so
 --  this copies the freshly generated files from wherever Alire resolved i18n to.
 --
---  archive reads none of it today. Its i18n use is the messages runtime, and
---  its one Render call (Archive.Localization.Render_Text) passes no arguments,
---  so no number, date, plural, unit or currency formatting ever runs: traced
---  across the test suite and the headless modes in five locales (en_US, de_DE,
---  da_DK, ar_EG, ja_JP), no data file is even looked up; locale fallback in
---  messages uses i18n's compiled-in tables. Normalization, collation,
---  segmentation, transforms, emoji annotations and person names are not even
---  linked. The whole tree is about 313 MB. Needed is therefore empty, and the
---  tool removes a share/i18n an earlier whole-tree bundle left, so a package
---  made from share/ does not carry it. Add a name to Needed when archive
---  starts using a data set (formats.i18ndata, say, once a message formats a
---  number or picks a plural); i18n resolves each data set on its own.
+--  archive reads three data sets, the ones files reads: formats (number,
+--  date and time patterns, month names, plural rules), units (one file per
+--  locale: the byte-size units humanize writes sizes with) and normalization
+--  (NFC, which the filter and the command palette fold names over). Traced
+--  with strace across the test suite and the headless modes in en_US, de_DE,
+--  da_DK and ar_EG, nothing else is opened; collation, segmentation,
+--  transforms, emoji annotations and person names are not even linked. The
+--  whole tree is about 313 MB, these three about 64 MB. i18n resolves each
+--  data set on its own, so the others' absence costs nothing. Add a name to
+--  Needed when archive starts using another data set; with Needed empty the
+--  tool removes share/i18n altogether.
 --
 --  Its own standalone project (tools/i18n_bundle/bundle_i18n_data.gpr) so it
 --  builds with plain gprbuild and stays out of the app's bin; the archive
@@ -37,10 +36,14 @@ procedure Bundle_I18n_Data is
    --  Present in every generated tree: how a source tree is recognised.
    Marker : constant String := "formats.i18ndata";
 
-   --  The data sets archive reads, as i18n names its files: none (see above).
+   --  The data sets archive reads, as i18n names them: a file, or a directory
+   --  of per-locale files.
    type Name_Access is access constant String;
    type Name_List is array (Positive range <>) of Name_Access;
-   Needed : constant Name_List := [];
+   Formats       : aliased constant String := "formats.i18ndata";
+   Units         : aliased constant String := "units";
+   Normalization : aliased constant String := "normalization.i18ndata";
+   Needed : constant Name_List := [Formats'Access, Units'Access, Normalization'Access];
 
    function File_Present (Path : String) return Boolean is
      (Exists (Path) and then Kind (Path) = Ordinary_File);
@@ -129,15 +132,41 @@ procedure Bundle_I18n_Data is
       return Count;
    end Entry_Count;
 
-   --  Whether Dest already holds exactly the Needed files, each at least as
-   --  new as its source; an older, whole-tree bundle does not qualify.
+   --  Copy the directory Source to Target, with everything under it.
+   procedure Copy_Tree (Source, Target : String) is
+      Search : Search_Type;
+      Item   : Directory_Entry_Type;
+   begin
+      Create_Path (Target);
+      Start_Search (Search, Source, "");
+      while More_Entries (Search) loop
+         Get_Next_Entry (Search, Item);
+         declare
+            Name : constant String := Simple_Name (Item);
+         begin
+            if Name /= "." and then Name /= ".." then
+               if Kind (Item) = Directory then
+                  Copy_Tree (Full_Name (Item), Target & "/" & Name);
+               else
+                  Copy_File (Full_Name (Item), Target & "/" & Name);
+               end if;
+            end if;
+         end;
+      end loop;
+      End_Search (Search);
+   end Copy_Tree;
+
+   --  Whether Dest already holds exactly the Needed data sets, each at least
+   --  as new as its source (a directory by its own time, which changes when a
+   --  file in it is added or removed); an older, whole-tree bundle does not
+   --  qualify.
    function Up_To_Date (Source : String) return Boolean is
    begin
       if not Exists (Dest) or else Kind (Dest) /= Directory or else Entry_Count (Dest) /= Needed'Length then
          return False;
       end if;
       for Name of Needed loop
-         if not File_Present (Dest & "/" & Name.all)
+         if not Exists (Dest & "/" & Name.all)
            or else Modification_Time (Source & "/" & Name.all) > Modification_Time (Dest & "/" & Name.all)
          then
             return False;
@@ -171,7 +200,7 @@ begin
       end if;
 
       for Name of Needed loop
-         if not File_Present (Source & "/" & Name.all) then
+         if not Exists (Source & "/" & Name.all) then
             Put_Line
               (Standard_Error, "bundle_i18n_data: " & Source & "/" & Name.all & " not found; locale data NOT bundled");
             return;
@@ -188,7 +217,11 @@ begin
       end if;
       Create_Path (Dest);
       for Name of Needed loop
-         Copy_File (Source & "/" & Name.all, Dest & "/" & Name.all);
+         if Kind (Source & "/" & Name.all) = Directory then
+            Copy_Tree (Source & "/" & Name.all, Dest & "/" & Name.all);
+         else
+            Copy_File (Source & "/" & Name.all, Dest & "/" & Name.all);
+         end if;
       end loop;
       Put_Line ("bundle_i18n_data: bundled" & Needed'Length'Image & " data set(s) from " & Source & " -> " & Dest);
    end;

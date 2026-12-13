@@ -1362,9 +1362,13 @@ begin
    Require_File (Root & "/alire.toml");
    Require_File (Root & "/archive.gpr");
    Require_File (Root & "/share/archive.catalog");
-   --  No share/i18n: archive reads none of i18n's data files (its messages
-   --  take no arguments, so nothing is formatted), and tools/i18n_bundle
-   --  bundles none. Require each one here if it starts bundling some.
+   --  The load-only i18n serves numbers, dates, byte units and NFC from data
+   --  files at runtime, so a release must bundle the three archive reads
+   --  (tools/i18n_bundle, run post-build), and the translations beside them.
+   Require_File (Root & "/share/i18n/formats.i18ndata");
+   Require_File (Root & "/share/i18n/normalization.i18ndata");
+   Require_File (Root & "/share/i18n/units/en.i18ndata");
+   Require_File (Root & "/share/locales/archive-de.catalog");
    Require_File (Root & "/docs/IMPLEMENTATION_PLAN.md");
    Require_File (Root & "/docs/FORMAT_SUPPORT.md");
    Require_File (Root & "/docs/check-all-workflow.md");

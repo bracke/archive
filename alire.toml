@@ -33,6 +33,14 @@ i18n = { path = "../i18n" }
 [[pins]]
 messages = { path = "../messages" }
 
+# humanize writes sizes and modified times in each locale's own words
+# (Archive.Display_Text), as files does.
+[[depends-on]]
+humanize = "*"
+
+[[pins]]
+humanize = { path = "../humanize" }
+
 [[depends-on]]
 tarlib = "*"
 
@@ -85,14 +93,15 @@ openglada_glfw = "~0.9.0"
 [[depends-on]]
 utilada = "^2.9.0"
 
-# Bundle the i18n data archive reads into share/i18n after every build: none
-# today, as its messages take no arguments and so format nothing (the whole
-# tree is 313 MB), so the step removes a share/i18n an earlier build left. The
-# load-only i18n serves formatting from those files at runtime, found at
-# Exe/../share/i18n, once a data set is listed in Needed. bundle_i18n_data is a
-# standalone Ada tool (tools/i18n_bundle) kept out of the app's own bin so it is
-# never installed; build it, then run it. Both steps are plain executables --
-# no shell. gprbuild is incremental, so the build step is a no-op once current.
+# Bundle the i18n data archive reads into share/i18n after every build: the
+# formats, units and normalization data sets (number and date patterns, the
+# byte-size units humanize writes sizes with, NFC for folding names), about
+# 64 MB of the whole 313 MB tree, as files bundles. The load-only i18n serves
+# formatting from those files at runtime, found at Exe/../share/i18n
+# (Archive.Localization.Locate_Locale_Data). bundle_i18n_data is a standalone
+# Ada tool (tools/i18n_bundle) kept out of the app's own bin so it is never
+# installed; build it, then run it. Both steps are plain executables -- no
+# shell. gprbuild is incremental, so the build step is a no-op once current.
 [[actions]]
 type = "post-build"
 command = ["gprbuild", "-P", "tools/i18n_bundle/bundle_i18n_data.gpr", "-p", "-q"]
