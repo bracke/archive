@@ -5270,6 +5270,34 @@ package body Archive_Suite.Core is
          Assert (Natural (Projection.Entries.Length) = 1, "limit caps projection");
          Assert (Projection.Truncated, "truncated projection reported");
       end;
+
+      --  Names sort by guikit's key, case and accents folded, as files'
+      --  listings sort: an umlaut sorts beside its base letter, not after z.
+      Physical.Clear;
+      Physical.Append (Fixture_Entry ("Zebra.txt"));
+      Physical.Append (Fixture_Entry (Character'Val (16#C3#) & Character'Val (16#84#) & "pfel.txt"));
+      Physical.Append (Fixture_Entry ("Birne.txt"));
+      declare
+         Build : constant Archive.Archives.Index.Build_Result := Archive.Archives.Index.Build (Physical);
+         Index : constant Archive.Archives.Index.Archive_Index := Build.Index;
+         Projection : constant Archive.View_Snapshots.Projection_Result :=
+           Archive.View_Snapshots.Project
+             (Index,
+              (Parent            => Archive.Archives.Index.Root_Id (Index),
+               Filter_Text       => To_Unbounded_String (""),
+               Field             => Archive.View_Snapshots.Sort_By_Name,
+               Direction         => Archive.View_Snapshots.Ascending,
+               Directories_First => True,
+               Limit             => 10));
+
+         function Name_At (Position : Positive) return String is
+           (To_String (Archive.Archives.Index.Entry_For (Index, Projection.Entries.Element (Position)).Display_Name));
+      begin
+         Assert (Natural (Projection.Entries.Length) = 3, "the three names are listed");
+         Assert (Name_At (1) = Character'Val (16#C3#) & Character'Val (16#84#) & "pfel.txt",
+                 "an umlaut name sorts beside its base letter, first");
+         Assert (Name_At (2) = "Birne.txt" and then Name_At (3) = "Zebra.txt", "then by letter, case folded");
+      end;
    end Test_View_Projection;
 
    procedure Test_Details_Columns (T : in out AUnit.Test_Cases.Test_Case'Class) is

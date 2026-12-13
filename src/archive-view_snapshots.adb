@@ -5,6 +5,7 @@ with Ada.Strings.Unbounded;
 
 with Archive.Archives.Entries;
 with Archive.Folding;
+with Guikit.Sort_Keys;
 
 package body Archive.View_Snapshots is
    use Ada.Strings.Unbounded;
@@ -32,14 +33,16 @@ package body Archive.View_Snapshots is
       --  "ÄR" finds "är" and a decomposed name matches the letters typed.
       Filter : constant String := Archive.Folding.Fold_Case (To_String (Request.Filter_Text));
 
-      --  Each matching child is decorated once with the folded name and the
+      --  Each matching child is decorated once with its name's sort key and the
       --  numeric sort keys the comparison needs, so the sort neither re-resolves
       --  the entry (Entry_For) nor re-folds its name on every comparison --
       --  turning an O(children^2 log children) projection into O(children).
+      --  Names sort by guikit's key, as files' listings do: case and accents
+      --  folded (Guikit.Sort_Keys), so Äpfel sorts beside apfel, not after z.
       type Sort_Row is record
          Id           : Archive.Types.Entry_Id;
          Is_Directory : Boolean;
-         Name_Lower   : Unbounded_String;
+         Name_Key     : Unbounded_String;
          Kind_Pos     : Natural;
          Uncompressed : Archive.Types.Uncompressed_Size;
          Compressed   : Archive.Types.Uncompressed_Size;
@@ -68,7 +71,7 @@ package body Archive.View_Snapshots is
 
          case Request.Field is
             when Sort_By_Name =>
-               Raw := Left.Name_Lower < Right.Name_Lower;
+               Raw := Left.Name_Key < Right.Name_Key;
             when Sort_By_Kind =>
                Raw := Left.Kind_Pos < Right.Kind_Pos;
             when Sort_By_Uncompressed_Size =>
@@ -82,7 +85,7 @@ package body Archive.View_Snapshots is
          if not Raw then
             case Request.Field is
                when Sort_By_Name =>
-                  if Left.Name_Lower = Right.Name_Lower then
+                  if Left.Name_Key = Right.Name_Key then
                      Raw := Tiebreak (Left, Right);
                   end if;
                when Sort_By_Kind =>
@@ -128,7 +131,8 @@ package body Archive.View_Snapshots is
                        (Id           => Id,
                         Is_Directory =>
                           Item.Kind = Archive.Archives.Entries.Directory,
-                        Name_Lower   => To_Unbounded_String (Name_Lower),
+                        Name_Key     =>
+                          To_Unbounded_String (Guikit.Sort_Keys.Fold_For_Sort (To_String (Item.Display_Name))),
                         Kind_Pos     =>
                           Archive.Archives.Entries.Entry_Kind'Pos (Item.Kind),
                         Uncompressed => Size_Value (Item.Uncompressed),

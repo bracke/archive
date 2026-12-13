@@ -69,7 +69,12 @@ Localized display strings must not be persisted as identifiers.
 
 ## Localization
 
-`Files.Localization` maps to `Archive.Localization`.
+`Files.Localization` maps to `Archive.Localization`. Both are thin facades over
+guikit's shared localization: `Guikit.Locales` (which locale the process speaks),
+`Guikit.Localization` (catalogue lookup with the regional, language and English
+fallback; each app names its own catalogues) and `Guikit.Display_Text` (sizes,
+numbers and dates, behind `Archive.Display_Text`). Names sort by
+`Guikit.Sort_Keys.Fold_For_Sort`, the key files' listings sort by.
 
 `Archive.Localization` is the presentation boundary for user-visible text. Domain
 and worker packages return stable keys, typed data, and structured errors; they

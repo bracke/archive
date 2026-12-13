@@ -1,30 +1,36 @@
 with Ada.Calendar;
+with Guikit.Display_Text;
 
 --  The words and numbers archive shows for a size and a time, in the user's
---  locale, the way files shows them: sizes in decimal units in CLDR's names
---  through humanize ("4.5 MB", "4,5 MB", "٤٫٥ ميغابايت"); a modified time as
---  today or yesterday and the clock time, the weekday within a week and the
---  date beyond it (humanize's calendar label), with the full date and time
---  in CLDR's medium form for a tooltip. Without humanize's catalog or the
---  CLDR data the catalog's own words and plain digits are used. Main-thread
---  only, like Archive.Localization.
+--  locale, the way files shows them -- guikit's (Guikit.Display_Text), over
+--  archive's catalogs through Archive.Localization: sizes in decimal units in
+--  CLDR's names through humanize ("4.5 MB", "4,5 MB", "٤٫٥ ميغابايت"); a
+--  modified time as today or yesterday and the clock time, the weekday within
+--  a week and the date beyond it, with the full date and time in CLDR's
+--  medium form for a tooltip. Without humanize's catalog or the CLDR data the
+--  catalog's own words and plain digits are used. What is archive's own is
+--  reading a member's stored time (Epoch_Time). Main-thread only, like
+--  Archive.Localization.
 package Archive.Display_Text is
 
    --  @param Value A number.
    --  @param Locale A locale, or "" for the number locale.
    --  @return It with the locale's digits and grouping ("12,345", "12.345").
-   function Grouped_Integer_Text (Value : Long_Long_Integer; Locale : String := "") return String;
+   function Grouped_Integer_Text (Value : Long_Long_Integer; Locale : String := "") return String
+     renames Guikit.Display_Text.Grouped_Integer_Text;
 
    --  @param Value A byte count.
    --  @param Locale A locale, or "" for the number locale.
    --  @return It as a size ("1.2 MB", "1,2 MB").
-   function Size_Text (Value : Long_Long_Integer; Locale : String := "") return String;
+   function Size_Text (Value : Long_Long_Integer; Locale : String := "") return String
+     renames Guikit.Display_Text.Size_Text;
 
    --  @param Value The time.
    --  @param Locale A locale, or "" for the date locale.
    --  @return Its full date and time in CLDR's medium form, at the local
    --    offset in force on that date; "" for a time the calendar cannot split.
-   function Full_Time_Text (Value : Ada.Calendar.Time; Locale : String := "") return String;
+   function Full_Time_Text (Value : Ada.Calendar.Time; Locale : String := "") return String
+     renames Guikit.Display_Text.Full_Time_Text;
 
    --  A time as a listing shows it: now within a minute, today or yesterday
    --  and the clock time, the weekday within a week, the date beyond it.
@@ -37,7 +43,7 @@ package Archive.Display_Text is
      (Value  : Ada.Calendar.Time;
       Now    : Ada.Calendar.Time;
       Locale : String := "")
-      return String;
+      return String renames Guikit.Display_Text.Humanized_Time_Text;
 
    --  An archive member's modification time, as its reader stores it:
    --  decimal seconds since 1970-01-01 UTC (tar, cpio, ar).
