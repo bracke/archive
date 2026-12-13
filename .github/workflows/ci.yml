@@ -374,6 +374,9 @@ jobs:
       # This runner has a Metal device, so the app's archive in the mounted
       # image then runs its live window smoke (--live-smoke) through MoltenVK,
       # and the Vulkan loader's log must show it took MoltenVK from the app.
+      # The window must open, pass the runtime check and close; it need not
+      # present a frame: on this runner its framebuffer is 0x0, so archive
+      # skips presenting (status VULKAN_PRESENT_SKIPPED, presented= 0).
       # The live smoke plans itself only where it sees a display variable;
       # macOS has none and GLFW's Cocoa backend ignores DISPLAY, so one is
       # set for the plan's sake.
@@ -403,8 +406,8 @@ jobs:
           if [ "$code" -ne 0 ] || [ -z "$report" ] \
              || ! printf '%s\n' "$report" | grep -q ' window=TRUE ' \
              || ! printf '%s\n' "$report" | grep -q ' closed=TRUE ' \
-             || printf '%s\n' "$report" | grep -q ' presented= 0 '; then
-            echo "::error::archive in the .dmg did not open, draw and close its window (--live-smoke)"
+             || ! printf '%s\n' "$report" | grep -q ' runtime_validated=TRUE '; then
+            echo "::error::archive in the .dmg did not open, check and close its window (--live-smoke)"
             exit 1
           fi
           if ! printf '%s\n' "$out" | grep -q "Archive.app/Contents/Resources/vulkan/icd.d"; then
