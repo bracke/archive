@@ -10,6 +10,8 @@ with Interfaces;
 
 with GNAT.OS_Lib;
 
+with Imagelib;
+
 with Archive.Commands;
 with Archive.Archives.Entries;
 with Archive.Archives.Errors;
@@ -19,6 +21,7 @@ with Archive.Types;
 with Archive.Archives.Formats;
 with Archive.Extraction.Paths;
 with Archive.Verification.CRC32;
+with Archive_Icons;
 
 with Project_Tools.Processes;
 with Project_Tools.Text;
@@ -609,6 +612,37 @@ procedure Check_All is
          end if;
       end;
    end Check_Architecture;
+
+   --  What the download packages and installers are made from must be there,
+   --  and the icons they ship must be what the drawing gives: an edit to the
+   --  SVG without tests/bin/make_icons would ship the old picture on Windows
+   --  and macOS only.
+   procedure Check_Packaging is
+      use type Imagelib.Byte_Array;
+
+      procedure Require (Path : String) is
+      begin
+         if not Ada.Directories.Exists (Root & "/" & Path) then
+            Fail (Root & "/" & Path & ": required packaging input is missing");
+         end if;
+      end Require;
+   begin
+      Require ("packaging/INSTALL.md");
+      Require ("packaging/linux/archive.desktop");
+      Require ("packaging/windows/archive.iss");
+      Require ("packaging/windows/archive.rc");
+      Require (Archive_Icons.Drawing);
+      Require (Archive_Icons.Windows_File);
+      Require (Archive_Icons.Mac_File);
+      if Archive_Icons.Read (Root & "/" & Archive_Icons.Windows_File) /= Archive_Icons.Windows_Icon (Root) then
+         Fail (Root & "/" & Archive_Icons.Windows_File & ": not what " & Archive_Icons.Drawing
+               & " gives; run tests/bin/make_icons from the archive root");
+      end if;
+      if Archive_Icons.Read (Root & "/" & Archive_Icons.Mac_File) /= Archive_Icons.Mac_Icon (Root) then
+         Fail (Root & "/" & Archive_Icons.Mac_File & ": not what " & Archive_Icons.Drawing
+               & " gives; run tests/bin/make_icons from the archive root");
+      end if;
+   end Check_Packaging;
 
    function Catalog_Has_Key (Catalog : String; Key : String) return Boolean is
       Localized_Key : constant String := "en." & Key & " =";
@@ -3570,6 +3604,7 @@ begin
      ("gnatprove", "gnatprove is required for the archive release workflow");
 
    Check_Architecture;
+   Check_Packaging;
    Check_Catalogs;
    Check_Documentation;
    Check_Fixtures;

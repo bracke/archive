@@ -8,3 +8,10 @@ package-file path=docs/settings-architecture.md kind=documentation required=true
 package-file path=docs/package-contracts.md kind=documentation required=true
 package-file path=docs/release-guide.md kind=documentation required=true
 package-file path=tests/fixtures/corpus.txt kind=test-corpus required=true
+package-file path=packaging/INSTALL.md kind=documentation required=true
+package-file path=share/icons/hicolor/scalable/apps/archive.svg kind=icon required=true
+package-file path=packaging/windows/archive.ico kind=icon required=true
+package-file path=packaging/macos/archive.icns kind=icon required=true
+package-file path=packaging/linux/archive.desktop kind=installer required=true
+package-file path=packaging/windows/archive.iss kind=installer required=true
+package-file path=packaging/windows/archive.rc kind=installer required=true

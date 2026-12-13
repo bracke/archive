@@ -5,7 +5,8 @@ project Archive_Tests is
    for Object_Dir use "obj/" & Archive_Tests_Config.Build_Profile;
    for Create_Missing_Dirs use "True";
    for Exec_Dir use "bin";
-   for Main use ("archive_tests.adb", "check_all.adb", "release_report.adb");
+   for Main use
+     ("archive_tests.adb", "check_all.adb", "release_report.adb", "make_icons.adb", "package_installers.adb");
 
    package Compiler is
       for Default_Switches ("Ada") use
@@ -44,6 +45,8 @@ project Archive_Tests is
       for Executable ("archive_tests.adb") use "archive_tests";
       for Executable ("check_all.adb") use "check_all";
       for Executable ("release_report.adb") use "release_report";
+      for Executable ("make_icons.adb") use "make_icons";
+      for Executable ("package_installers.adb") use "package_installers";
    end Builder;
 
 end Archive_Tests;

@@ -23,6 +23,10 @@ project Archive is
       for Switches ("Ada") use ("-Es", "-Wb");
    end Binder;
 
+   --  archive's icon on Windows, compiled from packaging/windows/archive.rc
+   --  by alire.toml's pre-build action.
+   Icon := (Archive'Project_Dir & "packaging/windows/archive-icon.o");
+
    package Linker is
       case Archive_Config.Alire_Host_OS is
          when "macos" =>
@@ -31,9 +35,12 @@ project Archive is
                "-framework", "CoreFoundation", "-framework", "CoreServices",
                "-framework", "Foundation");
          when "windows" =>
+            --  Linked for the GUI subsystem (-mwindows): Windows opens no
+            --  console window beside archive's own (Archive.Main connects the
+            --  standard streams to the shell's console, Hostkit.Console).
             for Default_Switches ("Ada") use
               ("-lvulkan-1",
-               "-lshell32", "-lole32", "-lkernel32");
+               "-lshell32", "-lole32", "-lkernel32") & Icon & ("-mwindows");
          when others =>
             for Default_Switches ("Ada") use
               ("-lvulkan");

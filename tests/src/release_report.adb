@@ -371,7 +371,7 @@ procedure Release_Report is
 
       function Known_Package_Kind (Value : String) return Boolean is
       begin
-         return Value in "documentation" | "license" | "catalog" | "test-corpus";
+         return Value in "documentation" | "license" | "catalog" | "test-corpus" | "icon" | "installer";
       end Known_Package_Kind;
 
       function Safe_Package_Path (Value : String) return Boolean is

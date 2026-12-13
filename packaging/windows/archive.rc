@@ -1,0 +1,7 @@
+// The icon of archive.exe: Explorer, the Start menu and shortcuts show its
+// first icon resource, and GLFW gives archive's window the one named
+// GLFW_ICON -- this one, at every size the .ico holds. The Windows build
+// compiles this with windres (alire.toml's pre-build action, run from the
+// repository root) into packaging/windows/archive-icon.o, which archive.gpr
+// links.
+GLFW_ICON ICON "archive.ico"

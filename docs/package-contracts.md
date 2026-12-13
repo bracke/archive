@@ -15,6 +15,11 @@ should remain behind the owning package.
 - `Archive.UI` builds immutable, localized shell snapshots from model state.
 - `Archive.GUI_Frame` converts shell snapshots into guikit draw commands,
   accessibility nodes, and Vulkan-ready submission batches.
+- `Archive.Window_Icon` gives the GLFW window archive's icon, drawn from the
+  installed SVG through `imagelib`.
+- `Archive.Main` attaches a Windows GUI-subsystem build to its parent's
+  console (`Hostkit.Console`) and opens the error log (`Guikit.Error_Log`) in
+  the host's log folder; crashes and window failures are written there.
 - `Archive.Commands` is the only user-action executor. Widgets, menus,
   toolbars, keyboard handlers, context menus, and command palette rows route
   through stable command IDs.

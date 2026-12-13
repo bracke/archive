@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Archive
+GenericName=Archive Manager
+Comment=Browse, extract and update archives such as ZIP, TAR, 7z and ISO
+Exec=archive %f
+Icon=archive
+Terminal=false
+Categories=Utility;Archiving;Compression;
+Keywords=zip;tar;gzip;7z;rar;xz;bzip2;zstd;cab;cpio;iso;extract;compress;
+MimeType=application/zip;application/x-tar;application/x-compressed-tar;application/gzip;application/x-7z-compressed;application/x-bzip2;application/x-bzip;application/zstd;application/x-xz;application/x-cpio;application/vnd.ms-cab-compressed;application/x-cd-image;application/x-iso9660-image;application/x-archive;application/vnd.rar;application/x-rar;

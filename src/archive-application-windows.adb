@@ -3,6 +3,7 @@ with Ada.Environment_Variables;
 with Ada.Unchecked_Deallocation;
 
 with Guikit.Draw;
+with Guikit.Error_Log;
 with Guikit.Input;
 with Guikit.Layout;
 with Guikit.Text;
@@ -23,6 +24,7 @@ with Archive.Localization;
 with Archive.Model;
 with Archive.Operations.Opening;
 with Archive.UI;
+with Archive.Window_Icon;
 
 package body Archive.Application.Windows is
    use Ada.Strings.Unbounded;
@@ -96,6 +98,9 @@ package body Archive.Application.Windows is
       Text_Tried := True;
 
       if Archive.Fonts.Primary = "" then
+         --  Said once, in the log: the window then shows no text, and the
+         --  log is where whoever helps the user can see why.
+         Guikit.Error_Log.Write (Archive.Localization.Text ("log.no_font"));
          return;
       end if;
 
@@ -573,6 +578,7 @@ package body Archive.Application.Windows is
          Width  => Glfw.Size (Plan.Width),
          Height => Glfw.Size (Plan.Height),
          Title  => Archive.Localization.Text ("application.title"));
+      Archive.Window_Icon.Set (As_Window (Handle));
       Result.Window_Created := True;
       Archive.GUI_Runtime.Initialize (Runtime, Width => Plan.Width, Height => Plan.Height);
       Result.Runtime_Validated := Archive.GUI_Runtime.Validate (Runtime).Ready;
@@ -719,6 +725,7 @@ package body Archive.Application.Windows is
          Width  => 1024,
          Height => 768,
          Title  => Archive.Localization.Text ("application.title"));
+      Archive.Window_Icon.Set (As_Window (Handle));
       Glfw.Windows.Show (As_Window (Handle));
       Glfw.Windows.Enable_Callback (As_Window (Handle), Glfw.Windows.Callbacks.Char);
       Glfw.Windows.Enable_Callback (As_Window (Handle), Glfw.Windows.Callbacks.Key);
@@ -745,7 +752,10 @@ package body Archive.Application.Windows is
       Free_Window (Handle);
       Glfw.Shutdown;
    exception
-      when others =>
+      when Error : others =>
+         --  The cause goes to the log with its traceback: Desktop_Error,
+         --  raised on below, no longer carries it.
+         Guikit.Error_Log.Write_Exception (Error, Archive.Localization.Text ("log.window_failed"));
          if Handle /= null then
             if Glfw.Windows.Initialized (As_Window (Handle)) then
                Glfw.Windows.Destroy (As_Window (Handle));

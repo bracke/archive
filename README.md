@@ -113,3 +113,24 @@ Generate the machine-readable release report:
 ```sh
 tests/bin/release_report --check
 ```
+
+## Packages and installers
+
+CI builds archive in the release profile on Linux, Windows and macOS (Apple
+silicon) and uploads, per platform, a plain archive plus a `.deb` and `.rpm`
+(with a menu entry offered for the archive types archive opens), a Windows
+setup program, or a `.dmg` holding `Archive.app`. A `v*` tag matching
+`alire.toml`'s version publishes them as a GitHub release.
+[`packaging/INSTALL.md`](packaging/INSTALL.md) says how to install each.
+`tests/bin/package_installers` builds the installers from the staged tree,
+through `project_tools`.
+
+The icon is `share/icons/hicolor/scalable/apps/archive.svg`. After changing
+it, run `tests/bin/make_icons` from the root to redraw
+`packaging/windows/archive.ico` and `packaging/macos/archive.icns`;
+`tests/bin/check_all` fails while they differ from what the SVG gives.
+
+What goes wrong at run time -- no usable font, a window that could not be
+opened, a crash -- is written to `archive/archive.log` in the system's log
+folder (`~/.local/state` on Linux, `~/Library/Logs` on macOS,
+`%LOCALAPPDATA%` on Windows).

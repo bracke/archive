@@ -26,3 +26,6 @@ core.*
 /share/i18n/
 /tools/i18n_bundle/bin/
 /tools/i18n_bundle/obj/
+
+# The Windows icon resource, compiled by alire.toml's pre-build action
+packaging/windows/archive-icon.o

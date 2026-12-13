@@ -9,7 +9,7 @@ licenses = "MIT OR Apache-2.0 WITH LLVM-exception"
 website = ""
 tags = ["tests"]
 
-executables = ["archive_tests", "check_all", "release_report"]
+executables = ["archive_tests", "check_all", "release_report", "make_icons", "package_installers"]
 
 [[depends-on]]
 gnat_native = "=15.2.1"
@@ -46,6 +46,20 @@ cryptolib = { path = "../../cryptolib" }
 
 [[depends-on]]
 cryptolib = "*"
+
+# imagelib draws the .ico and .icns from archive's SVG (make_icons, and the
+# check that they are current in check_all).
+[[depends-on]]
+imagelib = "*"
+
+[[pins]]
+imagelib = { path = "../../imagelib" }
+
+[[pins]]
+jpeglib = { path = "../../jpeglib" }
+
+[[pins]]
+giflib = { path = "../../giflib" }
 
 [build-profiles]
 "*" = "development"

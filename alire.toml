@@ -63,6 +63,19 @@ textrender = "*"
 [[pins]]
 textrender = { path = "../textrender" }
 
+# imagelib draws archive's window icon from its SVG.
+[[depends-on]]
+imagelib = "*"
+
+[[pins]]
+imagelib = { path = "../imagelib" }
+
+[[pins]]
+jpeglib = { path = "../jpeglib" }
+
+[[pins]]
+giflib = { path = "../giflib" }
+
 [[depends-on]]
 df_vulkan = "~0.1.0"
 
@@ -85,6 +98,14 @@ command = ["gprbuild", "-P", "tools/i18n_bundle/bundle_i18n_data.gpr", "-p", "-q
 [[actions]]
 type = "post-build"
 command = ["tools/i18n_bundle/bin/bundle_i18n_data"]
+
+# On Windows, archive.exe carries archive's icon (packaging/windows/archive.ico,
+# made by tests/bin/make_icons) as a resource: windres, part of the GNAT
+# toolchain there, compiles archive.rc into the object archive.gpr links.
+[[actions.'case(os)'.windows]]
+type = "pre-build"
+command = ["windres", "--include-dir", "packaging/windows", "packaging/windows/archive.rc",
+           "-O", "coff", "-o", "packaging/windows/archive-icon.o"]
 
 [build-profiles]
 "*" = "development"

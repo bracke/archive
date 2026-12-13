@@ -34,7 +34,8 @@ rejects malformed records before a package can be considered ready. The report
 also hashes every present package input so package contents changes are visible
 in machine-readable release metadata.
 Package paths must be contained relative repository paths, package kinds must be
-registered stable values, and existing package inputs must be ordinary files.
+registered stable values (`documentation`, `license`, `catalog`, `test-corpus`,
+`icon`, `installer`), and existing package inputs must be ordinary files.
 Unsafe package manifest paths fail the Ada release checks.
 
 Every required release gate from the product scope is represented in the report
@@ -90,3 +91,22 @@ but the release report, package manifest inspection, release builds, packaged
 smoke probe, GNATprove proof target, dependency/license checks, artifact
 checksums, and persisted release report are all represented by enforced Ada
 gates.
+
+## Download packages and installers
+
+On main, `v*` tags and manual runs, each CI job packages the release build for
+its platform: `archive-VERSION-PLATFORM.tar.gz` (or `.zip` on Windows) holding
+`bin/archive`, `share/`, `README.md` and `packaging/INSTALL.md`, then the
+installers made from that staged tree by `tests/bin/package_installers`
+(`Project_Tools.Packaging`): a `.deb` and `.rpm` (nfpm) installing the program
+in `/opt/archive` with `packaging/linux/archive.desktop` and the icon, an Inno
+Setup program from `packaging/windows/archive.iss`, or a `.dmg` with
+`Archive.app`, whose bundled program must open, draw and close its window
+through MoltenVK (`--live-smoke`). A `v*` tag must match `alire.toml`'s version;
+it publishes every platform's packages as a GitHub release, with SHA256SUMS.
+
+The icon's `.ico` and `.icns` are committed, made from the SVG by
+`tests/bin/make_icons`; `check_all` fails when they differ from what the SVG
+gives. On Windows a pre-build action in `alire.toml` compiles
+`packaging/windows/archive.rc` with windres into the object `archive.gpr`
+links, and archive is linked for the GUI subsystem.
