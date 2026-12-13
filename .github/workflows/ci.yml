@@ -224,13 +224,28 @@ jobs:
           compression-level: 0
 
   macos-build-check:
-    name: macOS native build check
-    # Apple silicon, as the launcher's macos-latest job: it has a Metal device,
-    # so MoltenVK renders the live-runtime test with no software driver. The
-    # Intel runner had none, and Homebrew no longer bottles the mesa it needed
-    # there for Intel, so installing it compiled Python and Z3 for hours.
-    # gnat_native=15.2.1 ships no aarch64-darwin binary: this job pins 15.3.1.
-    runs-on: macos-latest
+    name: macOS native build check (${{ matrix.platform }})
+    # Both Macs, as the launcher's matrix: macos-latest is Apple silicon, with
+    # a Metal device, so MoltenVK renders the live-runtime test and the .dmg's
+    # own app runs its window smoke there. macos-15-intel is x86_64 with no
+    # Metal device: no software Vulkan driver is installed for it (Homebrew no
+    # longer bottles mesa's dependencies for Intel, and compiling them took
+    # hours), so the live window is not drawn there; it builds, runs the suite,
+    # and packages the x86_64 download, whose app is checked to start.
+    # gnat_native=15.2.1 ships no aarch64-darwin binary: macos-latest pins 15.3.1.
+    runs-on: ${{ matrix.os }}
+    # Homebrew compiles some libraries from source on the Intel image.
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            toolchain: gnat_native=15.3.1 gprbuild
+            platform: macos-arm64
+          - os: macos-15-intel
+            toolchain: gnat_native=15.2.1 gprbuild
+            platform: macos-x86_64
     steps:
       - uses: actions/checkout@v7
         with: { path: archive }
@@ -241,9 +256,10 @@ jobs:
       - name: Set up Alire
         uses: alire-project/setup-alire@v6
         with:
-          toolchain: gnat_native=15.3.1 gprbuild
+          toolchain: ${{ matrix.toolchain }}
 
       - name: Pin the Apple silicon toolchain in this checkout
+        if: matrix.os == 'macos-latest'
         # No 15.2.1 exists for aarch64-darwin. Every crate in the closure pins
         # gnat_native =15.2.1, so the solve would fail on the toolchain this
         # job can have; this job's copies pin 15.3.1 instead (as the launcher's).
@@ -257,10 +273,13 @@ jobs:
               sed -i '' 's/gnat_native = "=15.2.1"/gnat_native = "=15.3.1"/' "$manifest"
               echo "pinned 15.3.1 in $manifest"
             done
-          # GCC otherwise links against the Command Line Tools SDK, whose
-          # library stubs name architectures the selected Xcode's ld does not
-          # know, and every link fails. The SDK of that Xcode matches its ld.
-          echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
+
+      - name: Link against the selected Xcode's SDK
+        # GCC otherwise links against the Command Line Tools SDK, whose
+        # library stubs name architectures the selected Xcode's ld does not
+        # know, and every link fails. The SDK of that Xcode matches its ld.
+        shell: bash
+        run: echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
 
       - name: Raise Alire solver timeout so slow runners get a complete solution
         # Default solver.timeout is 5 s (+10 s grace); a large graph on a slow
@@ -274,6 +293,14 @@ jobs:
         run: |
           # Use the runner image's coherent Homebrew snapshot, as files does.
           export HOMEBREW_NO_AUTO_UPDATE=1
+          # The Intel image can keep a dangling openssl@1.1 link that makes an
+          # otherwise successful openssl upgrade report failure (as the
+          # launcher's CI notes).
+          brew unlink openssl@1.1 || true
+          if [ -L /usr/local/bin/openssl ] &&
+             [[ "$(readlink /usr/local/bin/openssl)" == *openssl@1.1* ]]; then
+            unlink /usr/local/bin/openssl
+          fi
           # MoltenVK provides the Vulkan loader/ICD on macOS.
           # openssl@3: httpclient's TLS bridge (i18n's download_tzdb links it).
           brew install vulkan-headers vulkan-loader molten-vk glfw openssl@3
@@ -289,7 +316,8 @@ jobs:
           I18N_DATA_DIR: ${{ github.workspace }}/i18n/share/i18n
         run: |
           alr --non-interactive build
-          # MoltenVK renders the live-runtime test on this runner's Metal device.
+          # MoltenVK renders the live-runtime test on Apple silicon's Metal
+          # device; on Intel, with no Metal device, the live window is skipped.
           ./bin/archive_tests
 
       # The downloadable package: the release-profile program and share/ (the
@@ -308,7 +336,7 @@ jobs:
         shell: bash
         working-directory: archive
         env:
-          PLATFORM: macos-arm64
+          PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
           manifest_version="$(sed -n 's/^version = "\(.*\)"$/\1/p' alire.toml)"
@@ -360,7 +388,7 @@ jobs:
                 install_name_tool -change "$lib" "@executable_path/$base" "$root/bin/archive"
               done
           # strip and install_name_tool void the linker's ad-hoc signature,
-          # without which Apple silicon will not run it.
+          # without which Apple silicon will not run it (Intel ignores it).
           codesign --force --sign - "$root/bin/archive"
           tar -C "$dist" -czf "$dist/$name.tar.gz" "$name"
           archive="$dist/$name.tar.gz"
@@ -385,6 +413,9 @@ jobs:
       # The live smoke plans itself only where it sees a display variable;
       # macOS has none and GLFW's Cocoa backend ignores DISPLAY, so one is
       # set for the plan's sake.
+      #
+      # On macos-15-intel (no Metal device, no software Vulkan) the app in the
+      # image is only checked to start and name its version.
       - name: Build the .dmg (macOS)
         if: steps.package.outcome == 'success'
         shell: bash
@@ -393,12 +424,19 @@ jobs:
           VERSION: ${{ steps.package.outputs.version }}
           ROOT: ${{ steps.package.outputs.root }}
           OUT: ${{ steps.package.outputs.out }}
+          PLATFORM: ${{ matrix.platform }}
+          MATRIX_OS: ${{ matrix.os }}
         run: |
           set -euo pipefail
-          tests/bin/package_installers macos "$ROOT" "$VERSION" "$OUT" macos-arm64
+          tests/bin/package_installers macos "$ROOT" "$VERSION" "$OUT" "$PLATFORM"
           mount="$RUNNER_TEMP/dmg-mount"
           mkdir -p "$mount"
-          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$OUT/archive-$VERSION-macos-arm64.dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$OUT/archive-$VERSION-$PLATFORM.dmg"
+          "$mount/Archive.app/Contents/MacOS/archive" --version
+          if [ "$MATRIX_OS" != "macos-latest" ]; then
+            hdiutil detach "$mount"
+            exit 0
+          fi
           # Homebrew's own Vulkan drivers (its MoltenVK, Mesa's llvmpipe and
           # KosmicKrisp) are moved aside while the app runs: the loader would
           # otherwise pick one of them, and the app would never be seen to run on
@@ -437,7 +475,7 @@ jobs:
         if: steps.package.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
-          name: archive-macos-arm64
+          name: archive-${{ matrix.platform }}
           path: ${{ steps.package.outputs.out }}
           if-no-files-found: error
           # The archive and installers are already compressed.

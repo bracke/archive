@@ -11,8 +11,8 @@ Each build offers installers as well as plain archives:
   CPIO, ISO images, AR and RAR).
 - **Windows:** `archive-VERSION-windows-x86_64-setup.exe` installs it, for you
   alone or for everyone, with a Start menu entry and an uninstaller.
-- **macOS:** `archive-VERSION-macos-arm64.dmg` (Apple silicon). Drag Archive
-  to Applications. It carries every library it needs, so Homebrew is not
+- **macOS:** `archive-VERSION-macos-arm64.dmg` (Apple silicon) or
+  `macos-x86_64.dmg` (Intel). Drag Archive to Applications. It carries every library it needs, so Homebrew is not
   required.
 
 None of them is signed by a paid certificate, so Windows and macOS ask once
@@ -49,7 +49,7 @@ GLFW and the other DLLs it needs are in `bin\`. The Vulkan loader
 (`vulkan-1.dll`) comes with the graphics driver from AMD, Intel or NVIDIA;
 update the driver if archive cannot open its window.
 
-## macOS (Apple silicon)
+## macOS (Apple silicon or Intel)
 
 Install the libraries from Homebrew: `brew install glfw vulkan-loader molten-vk`.
 The program is not signed by an Apple developer ID, so macOS blocks a
@@ -57,7 +57,8 @@ downloaded copy. Clear the quarantine flag once, in the unpacked folder:
 
     xattr -dr com.apple.quarantine .
 
-It needs Homebrew in `/opt/homebrew`, its default place.
+The Apple silicon build needs Homebrew in `/opt/homebrew`, the Intel build in
+`/usr/local`: their default places.
 
 ## When something goes wrong
 

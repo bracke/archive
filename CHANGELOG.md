@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- CI also builds, tests and packages archive on Intel Macs (`macos-x86_64`: an archive and a `.dmg`), so a
+  release carries both Mac downloads. That runner has no Metal device, so the live window is drawn on Apple
+  silicon only; the Intel `.dmg`'s app is checked to start.
+
 ## 0.1.0 - 2026-12-13
 
 - Added the initial `archive` application crate and `archive_tests` tooling crate.
