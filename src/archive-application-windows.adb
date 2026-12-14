@@ -7,6 +7,7 @@ with Guikit.Error_Log;
 with Guikit.Input;
 with Guikit.Layout;
 with Guikit.Mirroring;
+with Guikit.Startup_Report;
 with Guikit.Text;
 with Guikit.Utf8;
 
@@ -578,6 +579,8 @@ package body Archive.Application.Windows is
             Batch    => Batch,
             Width    => Natural (Width),
             Height   => Natural (Height));
+         --  Logs a slow start, and a first picture that comes back empty.
+         Guikit.Startup_Report.Frame (Vulkan, Status);
       end;
       Cache.Presented_Once := True;
 
