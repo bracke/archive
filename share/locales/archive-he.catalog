@@ -161,6 +161,7 @@ he.ui.region.content = תוכן הארכיון
 he.ui.region.breadcrumb = נתיב הניווט בארכיון
 he.ui.region.preview = תצוגה מקדימה
 he.ui.region.command_palette = לוח הפקודות
+he.ui.region.toolbar = סרגל כלים
 he.ui.preview.accessible = חלונית התצוגה המקדימה
 he.ui.view.grid = תצוגת רשת
 he.ui.view.compact = תצוגה צפופה

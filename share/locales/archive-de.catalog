@@ -161,6 +161,7 @@ de.ui.region.content = Archivinhalt
 de.ui.region.breadcrumb = Pfadleiste des Archivs
 de.ui.region.preview = Vorschau
 de.ui.region.command_palette = Befehlspalette
+de.ui.region.toolbar = Werkzeugleiste
 de.ui.preview.accessible = Vorschaubereich
 de.ui.view.grid = Rasteransicht
 de.ui.view.compact = Kompaktansicht

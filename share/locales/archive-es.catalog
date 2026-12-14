@@ -161,6 +161,7 @@ es.ui.region.content = Contenido del archivo comprimido
 es.ui.region.breadcrumb = Ruta de navegación del archivo comprimido
 es.ui.region.preview = Vista previa
 es.ui.region.command_palette = Paleta de comandos
+es.ui.region.toolbar = Barra de herramientas
 es.ui.preview.accessible = Panel de vista previa
 es.ui.view.grid = Vista de cuadrícula
 es.ui.view.compact = Vista compacta

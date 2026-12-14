@@ -42,7 +42,12 @@ humanize = "*"
 humanize = { path = "../humanize" }
 
 # guikit publishes its frames to the screen reader through a11y (repository
-# a11ykit); Alire takes pins from the root only, so it is pinned here too.
+# a11ykit), and the window carries out the screen reader's requests
+# (A11y.Hosts.Request); Alire takes pins from the root only, so it is pinned
+# here too.
+[[depends-on]]
+a11y = "*"
+
 [[pins]]
 a11y = { path = "../a11ykit" }
 

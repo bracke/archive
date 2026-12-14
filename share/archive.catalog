@@ -162,6 +162,7 @@ en.ui.region.content = Archive contents
 en.ui.region.breadcrumb = Archive breadcrumb
 en.ui.region.preview = Preview
 en.ui.region.command_palette = Command palette
+en.ui.region.toolbar = Toolbar
 en.ui.preview.accessible = Preview panel
 en.ui.view.grid = Grid view
 en.ui.view.compact = Compact view

@@ -171,7 +171,8 @@ package body Archive.GUI_Frame is
       Name        : Archive.Types.UString;
       Description : Archive.Types.UString := Null_Unbounded_String;
       Focused     : Boolean := False;
-      Selected    : Boolean := False)
+      Selected    : Boolean := False;
+      Enabled     : Boolean := True)
    is
    begin
       Nodes.Append
@@ -183,10 +184,18 @@ package body Archive.GUI_Frame is
             Height      => Height,
             Name        => Name,
             Description => Description,
-            Enabled     => True,
+            Enabled     => Enabled,
             Selected    => Selected,
             Focused     => Focused));
    end Add_Accessibility;
+
+   --  Whether the content area holds the keyboard: focused there, with no
+   --  dialog or overlay in front of it. Only then is an entry (or the list)
+   --  the screen reader's focus.
+   function Content_Has_Keyboard (Shell : Archive.UI.Shell_Snapshot) return Boolean is
+     (Shell.Focus.Region = Archive.Model.Content_Focus
+      and then not Shell.Dialog.Visible
+      and then not Shell.Overlay.Visible);
 
    function Grid_View (Mode : Archive.Types.View_Mode) return Guikit.Item_Grid.View_Kind is
    begin
@@ -310,9 +319,15 @@ package body Archive.GUI_Frame is
                      To_Unbounded_String (""), Row.Synthetic, Guikit.Draw.Text_Color,
                      Guikit.Draw.Muted_Text_Color, Guikit.Draw.Border_Color);
                end if;
+               --  Named as the entry, described with its kind and size in
+               --  the catalogue's words (Archive.UI.Build_Content_Rows).
                Add_Accessibility
                  (Result.Accessibility, Guikit.Draw.Role_List_Item, Cell.X, Cell.Y,
-                  Cell.Width, Cell.Height, Row.Name, Row.Kind_Text, Row.Focused, Row.Selected);
+                  Cell.Width, Cell.Height,
+                  (if Length (Row.Accessible_Name) > 0 then Row.Accessible_Name else Row.Name),
+                  (if Length (Row.Accessible_Description) > 0 then Row.Accessible_Description
+                   else Row.Kind_Text),
+                  Row.Focused and then Content_Has_Keyboard (Shell), Row.Selected);
             end;
          end if;
       end loop;
@@ -657,6 +672,23 @@ package body Archive.GUI_Frame is
            (X => 0, Y => Shell.Layout.Status_Y, Width => W, Height => Shell.Layout.Status_H,
             Color => Guikit.Draw.Bottom_Bar_Color));
 
+      --  The regions a screen reader reads the rest in, first, so each
+      --  region comes before what it holds (Guikit.Accessibility.Tree_Of
+      --  nests the nodes by their rectangles): the window, its toolbar, the
+      --  list of entries (focused when the content area has the keyboard
+      --  and no entry does) and the status bar.
+      Add_Accessibility (Result.Accessibility, Guikit.Draw.Role_Window, 0, 0, W, H, Shell.Title);
+      Add_Accessibility (Result.Accessibility, Guikit.Draw.Role_Toolbar, 0, 0, W, Shell.Layout.Toolbar_H,
+                         Shell.Toolbar_Label);
+      Add_Accessibility (Result.Accessibility, Guikit.Draw.Role_List, 0, Shell.Layout.Content_Y,
+                         Shell.Layout.Content_W, Shell.Layout.Content_H,
+                         Shell.Content_View.Accessible_Name,
+                         Focused => Content_Has_Keyboard (Shell)
+                                    and then not (for some Row of Shell.Content_Rows => Row.Focused));
+      Add_Accessibility (Result.Accessibility, Guikit.Draw.Role_Status, 0, Shell.Layout.Status_Y,
+                         W, Shell.Layout.Status_H, Shell.Status_Bar.Accessible_Name,
+                         Description => Shell.Status_Bar.Text);
+
       Add_Text (Result.Text, 12, 8, 220, 24, Shell.Title);
       Add_Text (Result.Text, 12, Shell.Layout.Content_Y + 8, Shell.Layout.Content_W - 24, 22,
                 Shell.Content_View.Label);
@@ -678,7 +710,7 @@ package body Archive.GUI_Frame is
             (if Button.Enabled then Guikit.Draw.Text_Color else Guikit.Draw.Disabled_Text_Color));
          Add_Accessibility
            (Result.Accessibility, Guikit.Draw.Role_Button, Button.X, Button.Y, Button.Width, Button.Height,
-            Button.Label);
+            Button.Label, Enabled => Button.Enabled);
       end loop;
 
       if Shell.Toolbar_Overflow_Open then
@@ -691,14 +723,20 @@ package body Archive.GUI_Frame is
                   Rows.First_Element.Width,
                   Rows.Last_Element.Y + Rows.Last_Element.Height - Rows.First_Element.Y,
                   Guikit.Draw.Overlay_Color, Guikit.Draw.Border_Color);
+               --  A menu of the commands that did not fit, named as the
+               --  button that opened it.
+               Add_Accessibility
+                 (Result.Accessibility, Guikit.Draw.Role_Menu, Rows.First_Element.X, Rows.First_Element.Y,
+                  Rows.First_Element.Width, Rows.Last_Element.Y + Rows.Last_Element.Height - Rows.First_Element.Y,
+                  Shell.Toolbar_More_Label);
                for Row of Rows loop
                   Add_Text
                     (Result.Overlay_Text, Row.X + Toolbar_Button_Padding, Row.Y + 4,
                      Row.Width - 2 * Toolbar_Button_Padding, Archive.UI.Default_Line_Height, Row.Label,
                      (if Row.Enabled then Guikit.Draw.Text_Color else Guikit.Draw.Disabled_Text_Color));
                   Add_Accessibility
-                    (Result.Accessibility, Guikit.Draw.Role_Button, Row.X, Row.Y, Row.Width, Row.Height,
-                     Row.Label);
+                    (Result.Accessibility, Guikit.Draw.Role_Menu_Item, Row.X, Row.Y, Row.Width, Row.Height,
+                     Row.Label, Enabled => Row.Enabled);
                end loop;
             end if;
          end;
@@ -709,6 +747,9 @@ package body Archive.GUI_Frame is
            (Result.Overlay_Rectangles, W, H, W / 4, H / 4, W / 2, H / 4,
             Guikit.Draw.Overlay_Color, Guikit.Draw.Border_Color);
          Add_Text (Result.Overlay_Text, W / 4 + 16, H / 4 + 16, W / 2 - 32, 24, Shell.Dialog.Title);
+         Add_Accessibility
+           (Result.Accessibility, Guikit.Draw.Role_Dialog, W / 4, H / 4, W / 2, H / 4,
+            Shell.Dialog.Accessible_Name);
          if Shell.Dialog.Takes_Path then
             --  The dialog's one field: the typed path, scrolled so its caret
             --  shows, with the caret where the drawn text has it (on the left
@@ -749,11 +790,14 @@ package body Archive.GUI_Frame is
                Add_Text
                  (Result.Overlay_Text, Field_X, Field_Y + Field_H + 8, Field_W, Line_H, Shell.Dialog.Hint,
                   Guikit.Draw.Muted_Text_Color);
+               --  The field holds the keyboard: read as the path typed (as
+               --  the palette's field reads its query), described by the
+               --  hint under it.
+               Add_Accessibility
+                 (Result.Accessibility, Guikit.Draw.Role_Text_Input, Field_X, Field_Y, Field_W, Field_H,
+                  Shell.Dialog.Text, Description => Shell.Dialog.Hint, Focused => True);
             end;
          end if;
-         Add_Accessibility
-           (Result.Accessibility, Guikit.Draw.Role_Dialog, W / 4, H / 4, W / 2, H / 4,
-            Shell.Dialog.Accessible_Name);
       elsif Shell.Overlay.Visible then
          if Shell.Overlay.Active = Archive.Model.Command_Palette_Overlay then
             Draw_Command_Palette (Result, Shell, W, H);
@@ -768,15 +812,6 @@ package body Archive.GUI_Frame is
          end if;
       end if;
 
-      Add_Accessibility (Result.Accessibility, Guikit.Draw.Role_Window, 0, 0, W, H, Shell.Title);
-      Add_Accessibility (Result.Accessibility, Guikit.Draw.Role_Toolbar, 0, 0, W, Shell.Layout.Toolbar_H,
-                         Shell.Title);
-      Add_Accessibility (Result.Accessibility, Guikit.Draw.Role_List, 0, Shell.Layout.Content_Y,
-                         Shell.Layout.Content_W, Shell.Layout.Content_H,
-                         Shell.Content_View.Accessible_Name,
-                         Focused => Shell.Focus.Region = Archive.Model.Content_Focus);
-      Add_Accessibility (Result.Accessibility, Guikit.Draw.Role_Status, 0, Shell.Layout.Status_Y,
-                         W, Shell.Layout.Status_H, Shell.Status_Bar.Accessible_Name);
       return Result;
    end Build;
 

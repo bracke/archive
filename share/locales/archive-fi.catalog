@@ -161,6 +161,7 @@ fi.ui.region.content = Arkiston sisältö
 fi.ui.region.breadcrumb = Arkiston murupolku
 fi.ui.region.preview = Esikatselu
 fi.ui.region.command_palette = Komentopaletti
+fi.ui.region.toolbar = Työkalupalkki
 fi.ui.preview.accessible = Esikatselupaneeli
 fi.ui.view.grid = Ruudukkonäkymä
 fi.ui.view.compact = Tiivis näkymä

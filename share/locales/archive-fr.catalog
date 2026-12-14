@@ -161,6 +161,7 @@ fr.ui.region.content = Contenu de l'archive
 fr.ui.region.breadcrumb = Fil d'Ariane de l'archive
 fr.ui.region.preview = Aperçu
 fr.ui.region.command_palette = Palette de commandes
+fr.ui.region.toolbar = Barre d'outils
 fr.ui.preview.accessible = Panneau d'aperçu
 fr.ui.view.grid = Vue en grille
 fr.ui.view.compact = Vue compacte

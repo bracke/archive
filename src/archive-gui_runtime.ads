@@ -1,3 +1,6 @@
+with A11y.Hosts;
+
+with Guikit.Draw;
 with Guikit.Input;
 
 with Archive.Commands;
@@ -144,6 +147,23 @@ package Archive.GUI_Runtime is
       X, Y      : Integer;
       Double    : Boolean := False;
       Modifiers : Guikit.Input.Modifier_Set := Guikit.Input.No_Modifiers);
+
+   --  Carry out a screen reader's request as the click it stands for, at
+   --  the centre of its node: a focus or select request is the single
+   --  click (an entry selected, a button pressed), and an activate request
+   --  on an entry the double click that opens it.
+   --
+   --  @param Runtime The window's runtime.
+   --  @param Item The request: Item.Node indexes Nodes, Item.Bounds is its
+   --    rectangle as shown, in frame pixels.
+   --  @param Nodes The accessibility nodes of the frame the request was for.
+   --  @param Mirrored True when that frame was mirrored for a right-to-left
+   --    layout: its rectangles are reflected back before hit-testing.
+   procedure Accessibility_Request
+     (Runtime  : in out Runtime_State;
+      Item     : A11y.Hosts.Request;
+      Nodes    : Guikit.Draw.Accessibility_Node_Vectors.Vector;
+      Mirrored : Boolean := False);
 
    procedure Request_Close (Runtime : in out Runtime_State);
    function Runtime_Report (Runtime : Runtime_State) return String;

@@ -1,9 +1,10 @@
 with Ada.Directories;
 with Ada.Strings.Unbounded;
 
+with Guikit.Accessibility;
 with Guikit.Command_Palette;
-with Guikit.Draw;
 with Guikit.Item_Grid;
+with Guikit.Mirroring;
 with Guikit.Settings_Panel;
 with Guikit.Utf8.Editing;
 
@@ -676,6 +677,28 @@ package body Archive.GUI_Runtime is
          end if;
       end loop;
    end Clicked;
+
+   procedure Accessibility_Request
+     (Runtime  : in out Runtime_State;
+      Item     : A11y.Hosts.Request;
+      Nodes    : Guikit.Draw.Accessibility_Node_Vectors.Vector;
+      Mirrored : Boolean := False)
+   is
+      use type A11y.Hosts.Request_Kind;
+      use type Guikit.Draw.Accessibility_Role;
+      Shown_X : constant Natural := Guikit.Accessibility.Centre_X (Item);
+      --  The frame is laid out left to right and mirrored only when shown.
+      X       : constant Natural :=
+        (if Mirrored and then Shown_X <= Runtime.Config.Width
+         then Guikit.Mirroring.Mirror_X (Shown_X, Runtime.Config.Width) else Shown_X);
+      Entry_Node : constant Boolean :=
+        Item.Node in Nodes.First_Index .. Nodes.Last_Index
+        and then Nodes (Item.Node).Role = Guikit.Draw.Role_List_Item;
+   begin
+      Clicked
+        (Runtime, X, Guikit.Accessibility.Centre_Y (Item),
+         Double => Item.Kind = A11y.Hosts.Activate_Request and then Entry_Node);
+   end Accessibility_Request;
 
    procedure Request_Close (Runtime : in out Runtime_State) is
    begin

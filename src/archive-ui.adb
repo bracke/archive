@@ -800,6 +800,7 @@ package body Archive.UI is
          Settings_Focus_Key    => To_Unbounded_String (Archive.Model.Settings_Focus_Key (Model)),
          Toolbar_Overflow_Open => Archive.Model.Toolbar_Overflow_Open (Model),
          Toolbar_More_Label    => To_Unbounded_String (Locale_Text (Config, "ui.toolbar.more")),
+         Toolbar_Label         => To_Unbounded_String (Locale_Text (Config, "ui.region.toolbar")),
          Menus                 => Archive.View_Snapshots.Command_Surfaces.Build_Menus
            (Model, Config.Locale),
          Toolbar               => Archive.View_Snapshots.Command_Surfaces.Build_Toolbar

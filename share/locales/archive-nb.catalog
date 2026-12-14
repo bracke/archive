@@ -161,6 +161,7 @@ nb.ui.region.content = Arkivinnhold
 nb.ui.region.breadcrumb = Arkivsti
 nb.ui.region.preview = Forhåndsvisning
 nb.ui.region.command_palette = Kommandopalett
+nb.ui.region.toolbar = Verktøylinje
 nb.ui.preview.accessible = Forhåndsvisningspanel
 nb.ui.view.grid = Rutenettvisning
 nb.ui.view.compact = Kompakt visning

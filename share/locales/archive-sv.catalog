@@ -161,6 +161,7 @@ sv.ui.region.content = Arkivinnehåll
 sv.ui.region.breadcrumb = Arkivsökväg
 sv.ui.region.preview = Förhandsvisning
 sv.ui.region.command_palette = Kommandopalett
+sv.ui.region.toolbar = Verktygsfält
 sv.ui.preview.accessible = Förhandsvisningspanel
 sv.ui.view.grid = Rutnätsvy
 sv.ui.view.compact = Kompakt vy

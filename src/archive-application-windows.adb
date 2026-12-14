@@ -2,6 +2,10 @@ with Ada.Containers.Vectors;
 with Ada.Environment_Variables;
 with Ada.Unchecked_Deallocation;
 
+with A11y.Hosts;
+
+with Guikit.Accessibility;
+with Guikit.Accessibility.Session;
 with Guikit.Draw;
 with Guikit.Error_Log;
 with Guikit.Input;
@@ -19,6 +23,7 @@ with Glfw.Input.Keys;
 with Glfw.Input.Mouse;
 with Glfw.Windows;
 with Glfw.Windows.Clipboard;
+with Glfw.Windows.Native;
 with Glfw.Windows.Vulkan;
 
 with Archive.GUI_Frame;
@@ -36,6 +41,9 @@ package body Archive.Application.Windows is
    use type Archive.Operations.Opening.Operation_Status;
    use type Archive.Commands.Command_Id;
    use type Archive.Types.Generation_Id;
+
+   --  The window, as the screen reader knows it (Guikit.Accessibility.Session).
+   Window_Id : constant Guikit.Accessibility.Window_Id := 1;
 
    Event_Wait_Timeout : constant Duration := 0.016;
    --  The loop always waits just a frame's worth: the Render_Cache below already
@@ -556,6 +564,8 @@ package body Archive.Application.Windows is
       if Guikit.Mirroring.Mirrored_Layout then
          Archive.GUI_Frame.Mirror (Cache.Cached_Frame, Natural (Width));
       end if;
+      --  What the frame shows, for the screen reader, as shown (mirrored).
+      Guikit.Accessibility.Session.Publish (Window_Id, Cache.Cached_Frame.Accessibility);
       Cache.Last_Width := Natural (Width);
       Cache.Last_Height := Natural (Height);
       Cache.Cached_Revision := Archive.GUI_Runtime.Revision (Runtime);
@@ -765,6 +775,26 @@ package body Archive.Application.Windows is
         & " reason=" & To_String (Result.Error_Key);
    end Live_Smoke_Report;
 
+   --  The screen reader's side of one pass of the event loop: answer its
+   --  queries, say whether the window has the keyboard, and carry out each
+   --  request as the click on its node would be, in the frame last shown.
+   procedure Serve_Screen_Reader
+     (Handle  : Window_Access;
+      Runtime : in out Archive.GUI_Runtime.Runtime_State;
+      Cache   : Render_Cache)
+   is
+      Window : Guikit.Accessibility.Window_Id;
+      Item   : A11y.Hosts.Request;
+   begin
+      Guikit.Accessibility.Session.Service;
+      Guikit.Accessibility.Session.Set_Active
+        (if Glfw.Windows.Focused (As_Window (Handle)) then Window_Id else Guikit.Accessibility.No_Window);
+      while Guikit.Accessibility.Session.Next_Request (Window, Item) loop
+         Archive.GUI_Runtime.Accessibility_Request
+           (Runtime, Item, Cache.Cached_Frame.Accessibility, Guikit.Mirroring.Mirrored_Layout);
+      end loop;
+   end Serve_Screen_Reader;
+
    procedure Run (Initial_Path : String := "") is
       Handle      : Window_Access := null;
       Runtime     : Archive.GUI_Runtime.Runtime_State;
@@ -793,8 +823,13 @@ package body Archive.Application.Windows is
       if Initial_Path /= "" then
          Archive.GUI_Runtime.Start_Open_Archive (Runtime, Initial_Path);
       end if;
+      --  The screen reader's session, answered at the window itself where
+      --  the host looks there; the first frame's tree registers archive.
+      Guikit.Accessibility.Session.Start;
+      Guikit.Accessibility.Session.Attach_Window (Window_Id, Glfw.Windows.Native.Handle (As_Window (Handle)));
 
       while not Glfw.Windows.Should_Close (As_Window (Handle)) loop
+         Serve_Screen_Reader (Handle, Runtime, Cache);
          Drain_Input (Handle, Runtime);
          Render_Once (Runtime, As_Window (Handle), Vulkan, Cache,
                       Force => False, Status => Status);
@@ -805,6 +840,8 @@ package body Archive.Application.Windows is
          Guikit.Vulkan.Wait_For_Events (Event_Wait_Timeout);
       end loop;
 
+      Guikit.Accessibility.Session.Forget (Window_Id);
+      Guikit.Accessibility.Session.Stop;
       Guikit.Vulkan.Shutdown (Vulkan);
       Glfw.Windows.Destroy (As_Window (Handle));
       Free_Window (Handle);
@@ -814,6 +851,7 @@ package body Archive.Application.Windows is
          --  The cause goes to the log with its traceback: Desktop_Error,
          --  raised on below, no longer carries it.
          Guikit.Error_Log.Write_Exception (Error, Archive.Localization.Text ("log.window_failed"));
+         Guikit.Accessibility.Session.Stop;
          if Handle /= null then
             if Glfw.Windows.Initialized (As_Window (Handle)) then
                Glfw.Windows.Destroy (As_Window (Handle));

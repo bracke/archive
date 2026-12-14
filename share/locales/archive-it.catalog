@@ -161,6 +161,7 @@ it.ui.region.content = Contenuto dell'archivio
 it.ui.region.breadcrumb = Percorso di navigazione dell'archivio
 it.ui.region.preview = Anteprima
 it.ui.region.command_palette = Tavolozza comandi
+it.ui.region.toolbar = Barra degli strumenti
 it.ui.preview.accessible = Pannello di anteprima
 it.ui.view.grid = Vista a griglia
 it.ui.view.compact = Vista compatta

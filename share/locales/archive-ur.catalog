@@ -161,6 +161,7 @@ ur.ui.region.content = آرکائیو کا مواد
 ur.ui.region.breadcrumb = آرکائیو بریڈکرمب
 ur.ui.region.preview = جھلک
 ur.ui.region.command_palette = کمانڈ پیلیٹ
+ur.ui.region.toolbar = ٹول بار
 ur.ui.preview.accessible = جھلک کا پینل
 ur.ui.view.grid = گرڈ منظر
 ur.ui.view.compact = مختصر منظر

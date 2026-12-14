@@ -161,6 +161,7 @@ nl.ui.region.content = Archiefinhoud
 nl.ui.region.breadcrumb = Kruimelpad van archief
 nl.ui.region.preview = Voorvertoning
 nl.ui.region.command_palette = Opdrachtenpalet
+nl.ui.region.toolbar = Werkbalk
 nl.ui.preview.accessible = Voorvertoningspaneel
 nl.ui.view.grid = Rasterweergave
 nl.ui.view.compact = Compacte weergave

@@ -2,12 +2,17 @@ with AUnit;
 with AUnit.Assertions;
 with AUnit.Test_Cases;
 
+with A11y.Hosts;
+with A11y.Roles;
+with A11y.States;
+
 with Ada.Calendar;
 with Ada.Containers.Vectors;
 with Ada.Directories;
 with Ada.Strings.Fixed;
 with Ada.Streams.Stream_IO;
 with Interfaces;
+with Guikit.Accessibility;
 with Guikit.Input;
 with Guikit.Item_Grid;
 with Guikit.Layout;
@@ -367,6 +372,7 @@ package body Archive_Suite.Core is
    procedure Test_GUI_Frame (T : in out AUnit.Test_Cases.Test_Case'Class);
    procedure Test_GUI_Runtime (T : in out AUnit.Test_Cases.Test_Case'Class);
    procedure Test_GUI_Input (T : in out AUnit.Test_Cases.Test_Case'Class);
+   procedure Test_GUI_Accessibility (T : in out AUnit.Test_Cases.Test_Case'Class);
    procedure Test_Live_Runtime (T : in out AUnit.Test_Cases.Test_Case'Class);
    procedure Test_Settings (T : in out AUnit.Test_Cases.Test_Case'Class);
    procedure Test_Resource_Limits (T : in out AUnit.Test_Cases.Test_Case'Class);
@@ -570,6 +576,9 @@ package body Archive_Suite.Core is
       AUnit.Test_Cases.Registration.Register_Routine (T, Test_GUI_Frame'Access, "gui frame renderer");
       AUnit.Test_Cases.Registration.Register_Routine (T, Test_GUI_Runtime'Access, "gui runtime shell");
       AUnit.Test_Cases.Registration.Register_Routine (T, Test_GUI_Input'Access, "gui window input");
+      AUnit.Test_Cases.Registration.Register_Routine
+        (T, Test_GUI_Accessibility'Access,
+         "a screen reader reads the window, toolbar buttons and entry list, and its requests click them");
       AUnit.Test_Cases.Registration.Register_Routine (T, Test_Live_Runtime'Access, "live desktop runtime");
       AUnit.Test_Cases.Registration.Register_Routine (T, Test_Settings'Access, "settings defaults");
       AUnit.Test_Cases.Registration.Register_Routine (T, Test_Resource_Limits'Access, "resource limits");
@@ -14137,6 +14146,160 @@ package body Archive_Suite.Core is
               "Enter runs the highlighted command (Open archive)");
       Archive.GUI_Runtime.Key_Pressed (Runtime, Guikit.Input.Key_Escape, None);
    end Test_GUI_Input;
+
+   --  The frame as a screen reader gets it (Guikit.Accessibility.Tree_Of),
+   --  and its requests carried out as clicks (GUI_Runtime.Accessibility_Request).
+   procedure Test_GUI_Accessibility (T : in out AUnit.Test_Cases.Test_Case'Class) is
+      pragma Unreferenced (T);
+      use type A11y.Roles.Role;
+      use type Guikit.Draw.Accessibility_Role;
+      Runtime  : Archive.GUI_Runtime.Runtime_State;
+      Root     : constant String := "obj/gui-accessibility-test";
+      Zip_Path : constant String := Root & "/sample.zip";
+
+      --  The first node of Role named Name (any name when ""), 0 for none.
+      function Find (Tree : A11y.Hosts.Tree; Role : A11y.Roles.Role; Name : String := "") return Natural is
+      begin
+         for Index in Tree.Nodes.First_Index .. Tree.Nodes.Last_Index loop
+            if Tree.Nodes (Index).Role = Role
+              and then (Name = "" or else To_String (Tree.Nodes (Index).Name) = Name)
+            then
+               return Index;
+            end if;
+         end loop;
+         return 0;
+      end Find;
+
+      --  A request of Kind for node Index of Frame's nodes, at its rectangle.
+      procedure Request
+        (Frame : Archive.GUI_Frame.Frame;
+         Index : Positive;
+         Kind  : A11y.Hosts.Request_Kind) is
+      begin
+         Archive.GUI_Runtime.Accessibility_Request
+           (Runtime,
+            (Kind => Kind, Node => Index, Bounds => Guikit.Accessibility.Bounds_Of (Frame.Accessibility (Index))),
+            Frame.Accessibility);
+      end Request;
+   begin
+      if not Ada.Directories.Exists (Root) then
+         Ada.Directories.Create_Path (Root);
+      end if;
+      Write_Bytes (Zip_Path, One_File_Zip);
+      Archive.GUI_Runtime.Initialize (Runtime, Locale => "en", Width => 1024, Height => 720);
+      Archive.GUI_Runtime.Start_Open_Archive (Runtime, Zip_Path);
+      for Attempt in 1 .. 3_000 loop
+         exit when Archive.GUI_Runtime.Drain_Operations (Runtime).Event_Seen;
+         delay 0.01;
+      end loop;
+
+      declare
+         Shell   : constant Archive.UI.Shell_Snapshot := Archive.GUI_Runtime.Snapshot (Runtime);
+         Frame   : constant Archive.GUI_Frame.Frame := Archive.GUI_Runtime.Render_Frame (Runtime);
+         Tree    : constant A11y.Hosts.Tree := Guikit.Accessibility.Tree_Of (Frame.Accessibility);
+         Window  : constant Natural := Find (Tree, A11y.Roles.Window, To_String (Shell.Title));
+         Toolbar : constant Natural := Find (Tree, A11y.Roles.Tool_Bar, To_String (Shell.Toolbar_Label));
+         List    : constant Natural :=
+           Find (Tree, A11y.Roles.List, To_String (Shell.Content_View.Accessible_Name));
+         Status  : constant Natural :=
+           Find (Tree, A11y.Roles.Status, To_String (Shell.Status_Bar.Accessible_Name));
+         Buttons : constant Archive.GUI_Frame.Toolbar_Button_Vectors.Vector :=
+           Archive.GUI_Frame.Toolbar_Buttons (Shell, 1024);
+      begin
+         Assert (To_String (Shell.Toolbar_Label) = "Toolbar", "the toolbar is named from the catalogue");
+         Assert (Window = 1 and then Tree.Nodes (Window).Parent = 0, "the window comes first, as the tree's root");
+         Assert (Toolbar /= 0 and then Tree.Nodes (Toolbar).Parent = Window, "the toolbar is in the window");
+         Assert (Status /= 0 and then Tree.Nodes (Status).Parent = Window, "so is the status bar");
+         Assert (List /= 0 and then Tree.Nodes (List).Parent = Window, "the entries are a list in the window");
+         Assert (not Buttons.Is_Empty, "the toolbar shows buttons");
+         for Button of Buttons loop
+            declare
+               Node : constant Natural := Find (Tree, A11y.Roles.Button, To_String (Button.Label));
+            begin
+               Assert (Node /= 0, To_String (Button.Label) & " is a button named by its label");
+               Assert (Tree.Nodes (Node).Parent = Toolbar, To_String (Button.Label) & " is in the toolbar");
+               Assert (Tree.Nodes (Node).States (A11y.States.Enabled) = Button.Enabled,
+                       To_String (Button.Label) & " is enabled exactly when its command is");
+            end;
+         end loop;
+         Assert (not Shell.Content_Rows.Is_Empty, "the opened archive shows an entry");
+         for Row of Shell.Content_Rows loop
+            declare
+               Node : constant Natural := Find (Tree, A11y.Roles.List_Item, To_String (Row.Accessible_Name));
+            begin
+               Assert (Node /= 0, To_String (Row.Name) & " is a list item named by the entry");
+               Assert (Tree.Nodes (Node).Parent = List, To_String (Row.Name) & " is an item of the list");
+               Assert (Tree.Nodes (Node).Description = Row.Accessible_Description,
+                       To_String (Row.Name) & " is described in the catalogue's words");
+               Assert (Tree.Nodes (Node).States (A11y.States.Selected) = Row.Selected,
+                       To_String (Row.Name) & " is selected as the model says");
+            end;
+         end loop;
+
+         --  A select request on the first entry selects it, as a click does.
+         for Index in Frame.Accessibility.First_Index .. Frame.Accessibility.Last_Index loop
+            if Frame.Accessibility (Index).Role = Guikit.Draw.Role_List_Item
+              and then Frame.Accessibility (Index).Name = Shell.Content_Rows.First_Element.Accessible_Name
+            then
+               Request (Frame, Index, A11y.Hosts.Select_Request);
+               exit;
+            end if;
+         end loop;
+         Assert (Archive.Model.Is_Selected
+                   (Archive.GUI_Runtime.Model (Runtime), Shell.Content_Rows.First_Element.Entry_Id),
+                 "a select request on an entry selects it");
+      end;
+
+      declare
+         Shell : constant Archive.UI.Shell_Snapshot := Archive.GUI_Runtime.Snapshot (Runtime);
+         Tree  : constant A11y.Hosts.Tree :=
+           Guikit.Accessibility.Tree_Of (Archive.GUI_Runtime.Render_Frame (Runtime).Accessibility);
+         Row   : constant Natural :=
+           Find (Tree, A11y.Roles.List_Item, To_String (Shell.Content_Rows.First_Element.Accessible_Name));
+      begin
+         Assert (Row /= 0 and then Tree.Nodes (Row).States (A11y.States.Selected),
+                 "the next frame marks the entry selected");
+         Assert (Tree.Focused = Row, "and it holds the focus, not the list");
+      end;
+
+      --  An activate request on Open archive presses it: its dialog opens,
+      --  with the path field holding the keyboard.
+      declare
+         Frame : constant Archive.GUI_Frame.Frame := Archive.GUI_Runtime.Render_Frame (Runtime);
+         Label : Unbounded_String;
+      begin
+         for Button of Archive.GUI_Frame.Toolbar_Buttons (Archive.GUI_Runtime.Snapshot (Runtime), 1024) loop
+            if Button.Command = Archive.Commands.Open_Archive_Command then
+               Label := Button.Label;
+            end if;
+         end loop;
+         for Index in Frame.Accessibility.First_Index .. Frame.Accessibility.Last_Index loop
+            if Frame.Accessibility (Index).Role = Guikit.Draw.Role_Button
+              and then Frame.Accessibility (Index).Name = Label
+            then
+               Request (Frame, Index, A11y.Hosts.Activate_Request);
+               exit;
+            end if;
+         end loop;
+      end;
+      Assert (Archive.GUI_Runtime.Snapshot (Runtime).Dialog.Active = Archive.Model.Open_Archive_Dialog,
+              "an activate request on Open archive opens its dialog");
+      Archive.GUI_Runtime.Text_Typed (Runtime, "abc");
+      declare
+         Shell : constant Archive.UI.Shell_Snapshot := Archive.GUI_Runtime.Snapshot (Runtime);
+         Tree  : constant A11y.Hosts.Tree :=
+           Guikit.Accessibility.Tree_Of (Archive.GUI_Runtime.Render_Frame (Runtime).Accessibility);
+         Field : constant Natural := Find (Tree, A11y.Roles.Text_Field, "abc");
+         Dialog_Node : constant Natural :=
+           Find (Tree, A11y.Roles.Dialog, To_String (Shell.Dialog.Accessible_Name));
+      begin
+         Assert (Dialog_Node /= 0, "the dialog is named from the catalogue");
+         Assert (Field /= 0 and then Tree.Focused = Field, "its path field, read as the path typed, has the focus");
+         Assert (Tree.Nodes (Field).Parent = Dialog_Node, "the field is the dialog's");
+         Assert (Tree.Nodes (Field).Description = Shell.Dialog.Hint, "the field is described by its hint");
+      end;
+      Archive.GUI_Runtime.Key_Pressed (Runtime, Guikit.Input.Key_Escape, Guikit.Input.No_Modifiers);
+   end Test_GUI_Accessibility;
 
    procedure Test_GUI_Runtime (T : in out AUnit.Test_Cases.Test_Case'Class) is
       pragma Unreferenced (T);

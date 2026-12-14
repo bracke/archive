@@ -161,6 +161,7 @@ fa.ui.region.content = محتوای بایگانی
 fa.ui.region.breadcrumb = مسیرنمای بایگانی
 fa.ui.region.preview = پیش‌نمایش
 fa.ui.region.command_palette = پالت فرمان
+fa.ui.region.toolbar = نوار ابزار
 fa.ui.preview.accessible = قاب پیش‌نمایش
 fa.ui.view.grid = نمای شبکه‌ای
 fa.ui.view.compact = نمای فشرده

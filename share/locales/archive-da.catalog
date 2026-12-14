@@ -161,6 +161,7 @@ da.ui.region.content = Arkivindhold
 da.ui.region.breadcrumb = Arkivets brødkrummesti
 da.ui.region.preview = Forhåndsvisning
 da.ui.region.command_palette = Kommandopalet
+da.ui.region.toolbar = Værktøjslinje
 da.ui.preview.accessible = Forhåndsvisningspanel
 da.ui.view.grid = Gittervisning
 da.ui.view.compact = Kompakt visning

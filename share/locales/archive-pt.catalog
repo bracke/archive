@@ -161,6 +161,7 @@ pt.ui.region.content = Conteúdo do arquivo
 pt.ui.region.breadcrumb = Trilho do arquivo
 pt.ui.region.preview = Pré-visualização
 pt.ui.region.command_palette = Paleta de comandos
+pt.ui.region.toolbar = Barra de ferramentas
 pt.ui.preview.accessible = Painel de pré-visualização
 pt.ui.view.grid = Vista em grelha
 pt.ui.view.compact = Vista compacta

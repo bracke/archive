@@ -161,6 +161,7 @@ ar.ui.region.content = محتويات الأرشيف
 ar.ui.region.breadcrumb = مسار التنقل في الأرشيف
 ar.ui.region.preview = المعاينة
 ar.ui.region.command_palette = لوحة الأوامر
+ar.ui.region.toolbar = شريط الأدوات
 ar.ui.preview.accessible = لوحة المعاينة
 ar.ui.view.grid = عرض الشبكة
 ar.ui.view.compact = العرض المدمج
