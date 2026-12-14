@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.1.2 - 2026-12-14
+
+- Screen-reader support (Orca, Narrator, VoiceOver): the toolbar, the file list, the status bar, menus and dialog
+  fields are announced, and a screen reader can use them.
+- On a Windows PC with an AMD Radeon graphics chip archive opened an empty window: guikit now asks for the Vulkan
+  version it uses and orders drawing after the screen image is handed over.
+- A start-up that draws its first frame late, or an empty first picture, is described in `archive.log`.
+
 ## 0.1.1 - 2026-12-14
 
 - CI also builds, tests and packages archive on Intel Macs (`macos-x86_64`: an archive and a `.dmg`), so a
