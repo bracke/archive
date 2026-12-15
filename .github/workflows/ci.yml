@@ -452,7 +452,10 @@ jobs:
           hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$OUT/archive-$VERSION-$PLATFORM.dmg"
           "$mount/Archive.app/Contents/MacOS/archive" --version
           if [ "$MATRIX_OS" != "macos-latest" ]; then
-            hdiutil detach "$mount"
+            # A just-run app can keep the volume busy for a moment: retry, then force.
+            detached=0
+            for try in 1 2 3 4 5; do hdiutil detach "$mount" && { detached=1; break; }; sleep 2; done
+            [ "$detached" = 1 ] || hdiutil detach -force "$mount"
             exit 0
           fi
           # Homebrew's own Vulkan drivers (its MoltenVK, Mesa's llvmpipe and
@@ -474,7 +477,10 @@ jobs:
             aside="$hidden/$(printf '%s' "$dir" | tr / _)"
             if [ -d "$aside" ]; then mv "$aside" "$dir"; fi
           done
-          hdiutil detach "$mount"
+          # A just-run app can keep the volume busy for a moment: retry, then force.
+          detached=0
+          for try in 1 2 3 4 5; do hdiutil detach "$mount" && { detached=1; break; }; sleep 2; done
+          [ "$detached" = 1 ] || hdiutil detach -force "$mount"
           printf '%s\n' "$out" | tail -40
           report="$(printf '%s\n' "$out" | tr -d '\r' | grep '^archive live runtime:' || true)"
           if [ "$code" -ne 0 ] || [ -z "$report" ] \
