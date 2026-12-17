@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- An archive larger than one mebibyte did not open ("archive operation failed"): opening used the preview's input
+  limit. Archives up to 256 MiB are opened, as the readers always allowed.
+- A folder stored as its own entry (`Documents/`), as `zip` writes one, was listed as "unnamed"; it has its name.
+- Entries show the icon of their kind, the ones files draws: a folder, or a page with an archive's zip, a note
+  for sound, a table for a spreadsheet. They were plain coloured squares.
+- The icon views no longer shade every other cell (a checkerboard); only the details view shades alternate rows.
+- The view's name above the entries, the second "Preview" heading and the path bar's name in an empty window are
+  gone, and the toolbar starts at the window's edge.
+
 ## 0.1.2 - 2026-12-14
 
 - Screen-reader support (Orca, Narrator, VoiceOver): the toolbar, the file list, the status bar, menus and dialog

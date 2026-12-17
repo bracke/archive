@@ -4998,6 +4998,20 @@ package body Archive_Suite.Core is
       pragma Unreferenced (T);
       R : Archive.Archives.Paths.Normalization_Result;
    begin
+      --  A directory's entry is named by what stands before its separator.
+      Assert (Archive.Archives.Paths.Safe_Display_Name ("Documents/") = "Documents",
+              "a directory entry keeps its name");
+      Assert (Archive.Archives.Paths.Safe_Display_Name ("a/b/Music/") = "Music", "a nested directory too");
+      Assert (Archive.Archives.Paths.Safe_Display_Name ("a\b\") = "b", "and one written with backslashes");
+      Assert (Archive.Archives.Paths.Safe_Display_Name ("dir/file.txt") = "file.txt", "a file is its last part");
+      Assert (Archive.Archives.Paths.Safe_Display_Name ("/") = "unnamed"
+              and then Archive.Archives.Paths.Safe_Display_Name ("") = "unnamed",
+              "only a path with no name at all is unnamed");
+      --  An archive is opened whatever its size up to what the readers take:
+      --  the preview's one-mebibyte input limit is not the limit on opening.
+      Assert (Archive.Archives.Opening.Default_Max_Open_Bytes >= 256 * 1_024 * 1_024,
+              "archives far larger than a preview are opened");
+
       R := Archive.Archives.Paths.Normalize ("dir/file.txt");
       Assert (R.Safety = Archive.Archives.Entries.Safe_Path, "relative path is safe");
       Assert (Natural (R.Components.Length) = 2, "relative components retained");

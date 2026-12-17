@@ -1,5 +1,6 @@
 with Ada.Strings.Unbounded;
 
+with Guikit.File_Icons;
 with Guikit.Layout;
 with Guikit.List_Panel;
 with Guikit.Mirroring;
@@ -17,7 +18,9 @@ package body Archive.GUI_Frame is
 
    Toolbar_Button_Padding : constant Natural := 8;
 
-   Toolbar_Start : constant Natural := 260;
+   --  The buttons start at the window's edge. The program's name used to
+   --  stand before them; the window's title bar says it already.
+   Toolbar_Start : constant Natural := 12;
    Toolbar_Gap   : constant Natural := 4;
 
    function Button_Width (Label : Archive.Types.UString) return Natural is
@@ -241,16 +244,17 @@ package body Archive.GUI_Frame is
             X := X + 148;
             exit when X + 80 >= W;
          end loop;
-      else
-         Add_Text (Result.Text, 12, Shell.Layout.Breadcrumb_Y + 4, W - 24, 20,
-                   Shell.Breadcrumb_Label, Guikit.Draw.Muted_Text_Color);
       end if;
+      --  With no archive open the bar is empty: its name is a screen
+      --  reader's, not a path to show.
    end Draw_Breadcrumb;
 
    function Content_Cells (Shell : Archive.UI.Shell_Snapshot) return Guikit.Item_Grid.Item_Layout_Vectors.Vector is
       Items   : Guikit.Item_Grid.Layout_Item_Vectors.Vector;
       View    : constant Guikit.Item_Grid.View_Kind := Grid_View (Shell.Content_View.Mode);
-      Header_H : constant Natural := 32;
+      --  The gap above the first row. The view's name used to stand here;
+      --  the view itself says which it is.
+      Header_H : constant Natural := 8;
       Content_Y : constant Natural := Shell.Layout.Content_Y + Header_H;
       Content_H : constant Natural :=
         (if Shell.Layout.Content_H > Header_H then Shell.Layout.Content_H - Header_H else 0);
@@ -289,7 +293,10 @@ package body Archive.GUI_Frame is
                Background : constant Guikit.Item_Grid.Background_Kind :=
                  (if Row.Selected then Guikit.Item_Grid.Selected
                   elsif Row.Focused then Guikit.Item_Grid.Hovered
-                  elsif Cell.Visible_Index mod 2 = 0 then Guikit.Item_Grid.Alternate
+                  --  Alternate shading tells rows apart; over a grid of
+                  --  icons it is only a checkerboard.
+                  elsif View = Guikit.Item_Grid.Details and then Cell.Visible_Index mod 2 = 0
+                  then Guikit.Item_Grid.Alternate
                   else Guikit.Item_Grid.No_Background);
             begin
                Guikit.Item_Grid.Draw_Item_Background
@@ -297,13 +304,14 @@ package body Archive.GUI_Frame is
                   Guikit.Draw.Selection_Color, Guikit.Draw.Hovered_Item_Color,
                   Guikit.Draw.Selected_Item_Color, Guikit.Draw.Pane_Color);
                if Cell.Icon_Size > 0 then
-                  Result.Rectangles.Append
-                    (Guikit.Draw.Rectangle_Command'
-                       (X => Cell.Icon_X, Y => Cell.Icon_Y, Width => Cell.Icon_Size,
-                        Height => Cell.Icon_Size,
-                        Color => (if Row.Kind = Archive.Archives.Entries.Directory
-                                  then Guikit.Draw.Selection_Color
-                                  else Guikit.Draw.Input_Color)));
+                  --  The icon of its kind, as files draws one: a folder, or
+                  --  a page with the sign its name's extension gives it.
+                  Guikit.File_Icons.Draw
+                    (Result.Rectangles, Result.Triangles, Shell.Layout.Content_W, H,
+                     Guikit.File_Icons.Kind_Of_Name
+                       (To_String (Row.Name), Is_Directory => Row.Kind = Archive.Archives.Entries.Directory),
+                     Cell.Icon_X, Cell.Icon_Y, Cell.Icon_Size,
+                     Behind => Guikit.Draw.Main_Color);
                end if;
                Guikit.Item_Grid.Draw_Name_Field
                  (Result.Rectangles, Result.Text, Shell.Layout.Content_W, H, Cell, View,
@@ -615,7 +623,8 @@ package body Archive.GUI_Frame is
          W, H, Shell.Layout.Preview_X + 8, Shell.Layout.Content_Y + 36,
          (if Shell.Layout.Preview_W > 16 then Shell.Layout.Preview_W - 16 else 0),
          (if Shell.Layout.Content_H > 44 then Shell.Layout.Content_H - 44 else 0),
-         (Title               => Shell.Preview_Label,
+         --  The panel's heading is drawn once, above it.
+         (Title               => To_Unbounded_String (""),
           Empty_State         => Shell.Preview_Panel.State_Text,
           Line_Height         => Archive.UI.Default_Line_Height,
           Text_Padding        => 12,
@@ -689,9 +698,6 @@ package body Archive.GUI_Frame is
                          W, Shell.Layout.Status_H, Shell.Status_Bar.Accessible_Name,
                          Description => Shell.Status_Bar.Text);
 
-      Add_Text (Result.Text, 12, 8, 220, 24, Shell.Title);
-      Add_Text (Result.Text, 12, Shell.Layout.Content_Y + 8, Shell.Layout.Content_W - 24, 22,
-                Shell.Content_View.Label);
       Add_Text (Result.Text, 12, Shell.Layout.Status_Y + 4, W - 24, 20, Shell.Status_Bar.Text,
                 Guikit.Draw.Muted_Text_Color);
       Draw_Breadcrumb (Result, Shell, W, H);

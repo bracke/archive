@@ -8,10 +8,10 @@ with Archive.Types;
 with Zlib;
 
 package Archive.Archives.Opening is
-   function Default_Max_Open_Bytes return Positive is
-     (Positive
-        (Archive.Resource_Limits.Default_Configured
-           (Archive.Resource_Limits.Preview_Input_Bytes)));
+   --  The largest archive file that is opened: what the readers take
+   --  (Archive.Archives.Readers.Dispatch). It was the preview's input limit,
+   --  one mebibyte, which refused every archive larger than that.
+   function Default_Max_Open_Bytes return Positive is (256 * 1_024 * 1_024);
 
    type Open_Status is
      (Open_Completed,

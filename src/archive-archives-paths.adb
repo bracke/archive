@@ -105,18 +105,21 @@ package body Archive.Archives.Paths is
    end Normalize;
 
    function Safe_Display_Name (Original : String) return String is
+      --  A directory's entry ends in a separator ("Documents/"): its name is
+      --  what stands before it, not nothing.
+      Last : Natural := Original'Last;
    begin
-      if Original = "" then
+      while Last >= Original'First and then (Original (Last) = '/' or else Original (Last) = '\') loop
+         Last := Last - 1;
+      end loop;
+      if Last < Original'First then
          return "unnamed";
       end if;
-      for Index in reverse Original'Range loop
+      for Index in reverse Original'First .. Last loop
          if Original (Index) = '/' or else Original (Index) = '\' then
-            if Index < Original'Last then
-               return Original (Index + 1 .. Original'Last);
-            end if;
-            return "unnamed";
+            return Original (Index + 1 .. Last);
          end if;
       end loop;
-      return Original;
+      return Original (Original'First .. Last);
    end Safe_Display_Name;
 end Archive.Archives.Paths;
