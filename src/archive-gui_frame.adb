@@ -295,7 +295,7 @@ package body Archive.GUI_Frame is
                Guikit.Item_Grid.Draw_Item_Background
                  (Result.Rectangles, Shell.Layout.Content_W, H, Cell, Background,
                   Guikit.Draw.Selection_Color, Guikit.Draw.Hover_Color,
-                  Guikit.Draw.Border_Color, Guikit.Draw.Pane_Color);
+                  Guikit.Draw.Selected_Item_Color, Guikit.Draw.Pane_Color);
                if Cell.Icon_Size > 0 then
                   Result.Rectangles.Append
                     (Guikit.Draw.Rectangle_Command'
