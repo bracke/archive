@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The window is laid out as files' is. The toolbar is one row of picture buttons (back, forward, up, then open,
+  new, reload, add, save, extract, verify, preview), each lit under the pointer and named by a tooltip once the
+  pointer has rested. The path bar stands beside them, and a click on one of its folders shows that folder. The
+  bottom bar starts with a view switcher of three pictures (rows, icons, details). Buttons that do not fit a
+  narrow window fold into the menu button.
 - An archive larger than one mebibyte did not open ("archive operation failed"): opening used the preview's input
   limit. Archives up to 256 MiB are opened, as the readers always allowed.
 - A folder stored as its own entry (`Documents/`), as `zip` writes one, was listed as "unnamed"; it has its name.

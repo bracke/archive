@@ -54,7 +54,8 @@ package body Archive.UI is
       Toolbar_H    : constant Natural :=
         Guikit.Layout.Toolbar_Input_Height (Config.Line_Height)
         + 2 * Guikit.Layout.Bottom_Bar_Padding;
-      Breadcrumb_H : constant Natural := Config.Line_Height + 8;
+      --  The path stands in the toolbar, as in files: it has no bar of its own.
+      Breadcrumb_H : constant Natural := 0;
       Status_H     : constant Natural := Config.Line_Height + 8;
       Top_H        : constant Natural := Toolbar_H + Breadcrumb_H;
       Body_H       : constant Natural :=
@@ -798,6 +799,9 @@ package body Archive.UI is
          Command_Palette_Moves => Archive.Model.Command_Palette_Selection (Model),
          Settings_Section      => Archive.Model.Settings_Section (Model),
          Settings_Focus_Key    => To_Unbounded_String (Archive.Model.Settings_Focus_Key (Model)),
+         Pointer_X             => -1,
+         Pointer_Y             => -1,
+         Pointer_Rested        => False,
          Toolbar_Overflow_Open => Archive.Model.Toolbar_Overflow_Open (Model),
          Toolbar_More_Label    => To_Unbounded_String (Locale_Text (Config, "ui.toolbar.more")),
          Toolbar_Label         => To_Unbounded_String (Locale_Text (Config, "ui.region.toolbar")),

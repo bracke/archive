@@ -4,6 +4,7 @@ with Guikit.Command_Palette;
 with Guikit.Item_Grid;
 with Guikit.Settings_Panel;
 with Guikit.Draw;
+with Guikit.Glyph_Icons;
 with Guikit.Vulkan;
 
 with Archive.Commands;
@@ -49,6 +50,8 @@ package Archive.GUI_Frame is
       Label   : Archive.Types.UString;
       More    : Boolean := False;
       --  The button that opens the overflow menu, not a command.
+      Glyph   : Guikit.Glyph_Icons.Glyph_Kind := Guikit.Glyph_Icons.Menu;
+      --  The picture the button shows; its Label is its tooltip and its name.
    end record;
 
    package Toolbar_Button_Vectors is new Ada.Containers.Vectors
@@ -72,6 +75,40 @@ package Archive.GUI_Frame is
 
    --  The command palette as the frame draws it -- its rows, typed query and
    --  highlighted row -- so input reads the same result the user sees.
+   --  One folder of the path bar: where it is drawn, and the directory a
+   --  click on it shows.
+   type Path_Crumb is record
+      X, Y, Width, Height : Natural := 0;
+      Directory : Archive.Types.Entry_Id := Archive.Types.No_Entry;
+      Name      : Archive.Types.UString;
+   end record;
+
+   package Path_Crumb_Vectors is new Ada.Containers.Vectors
+     (Index_Type   => Positive,
+      Element_Type => Path_Crumb);
+
+   --  The path bar's folders as drawn, from the archive's root to the
+   --  directory shown; the leading ones are left out when they do not fit.
+   --
+   --  @param Shell The shell snapshot.
+   --  @param Width The window's width.
+   --  @return The folders shown, left to right.
+   function Path_Crumbs
+     (Shell : Archive.UI.Shell_Snapshot;
+      Width : Natural)
+      return Path_Crumb_Vectors.Vector;
+
+   --  The command of the view switcher's cell at a point of the bottom bar.
+   --
+   --  @param Shell The shell snapshot.
+   --  @param X The point's column.
+   --  @param Y The point's row.
+   --  @return The view's command, or No_Command when the point is on no cell.
+   function View_Command_At
+     (Shell : Archive.UI.Shell_Snapshot;
+      X, Y  : Integer)
+      return Archive.Commands.Command_Id;
+
    function Command_Palette_For (Shell : Archive.UI.Shell_Snapshot) return Guikit.Command_Palette.Palette;
 
    --  The content area's item cells, as drawn and as clicks hit-test them.

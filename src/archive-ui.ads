@@ -301,6 +301,11 @@ package Archive.UI is
       Settings_Section   : Natural := 0;
       Settings_Focus_Key : Archive.Types.UString;
       --  The settings panel's shown section and focused field.
+      Pointer_X      : Integer := -1;
+      Pointer_Y      : Integer := -1;
+      --  Where the pointer is, -1 when it is not over the window.
+      Pointer_Rested : Boolean := False;
+      --  Whether it has stood still long enough for a tooltip.
       Toolbar_Overflow_Open : Boolean := False;
       --  Whether the menu of toolbar commands that did not fit is open.
       Toolbar_More_Label : Archive.Types.UString;

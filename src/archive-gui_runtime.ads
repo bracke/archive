@@ -148,6 +148,22 @@ package Archive.GUI_Runtime is
       Double    : Boolean := False;
       Modifiers : Guikit.Input.Modifier_Set := Guikit.Input.No_Modifiers);
 
+   --  Tell the runtime where the pointer is, so a frame lights what is under
+   --  it and, once it has rested, names it in a tooltip.
+   --
+   --  @param Runtime The window's runtime.
+   --  @param X The pointer's column, -1 when it is not over the window.
+   --  @param Y The pointer's row.
+   --  @param Rested Whether the pointer has stood still long enough for a
+   --    tooltip.
+   --  @param Changed True when the next frame differs for it: the caller
+   --    then draws one.
+   procedure Pointer_Moved
+     (Runtime : in out Runtime_State;
+      X, Y    : Integer;
+      Rested  : Boolean;
+      Changed : out Boolean);
+
    --  Carry out a screen reader's request as the click it stands for, at
    --  the centre of its node: a focus or select request is the single
    --  click (an entry selected, a button pressed), and an activate request
@@ -176,5 +192,8 @@ private
       Config    : Archive.UI.Shell_Configuration;
       Open_Coord : Open_Coordinator_Access;
       Started   : Boolean := False;
+      Pointer_X : Integer := -1;
+      Pointer_Y : Integer := -1;
+      Pointer_Rested : Boolean := False;
    end record;
 end Archive.GUI_Runtime;

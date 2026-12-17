@@ -13847,7 +13847,8 @@ package body Archive_Suite.Core is
       begin
          Assert (Check.Valid, "gui frame validates rendered shell draw commands");
          Assert (Check.Rectangle_Count >= 5, "gui frame emits structural rectangles");
-         Assert (Check.Text_Count >= 4, "gui frame emits text commands");
+         Assert (Check.Text_Count >= 1, "gui frame emits text commands");
+         Assert (not Frame.Triangles.Is_Empty, "gui frame draws the toolbar's pictures");
          Assert (Check.Accessibility_Count >= 4, "gui frame emits accessibility nodes");
          Assert (Check.Vertex_Count = Natural (Submission.Vertices.Length),
                  "gui frame validation counts Vulkan submission vertices");
@@ -14110,12 +14111,18 @@ package body Archive_Suite.Core is
 
       --  The toolbar's overflow: More opens the commands that did not fit,
       --  Escape closes it, a click on a row runs that command and closes it.
+      --  At 1024 pixels every button fits beside the path bar; a narrow
+      --  window keeps the path bar's least width and folds the rest away.
+      Assert (not Archive.GUI_Frame.Toolbar_Buttons
+                    (Archive.GUI_Runtime.Snapshot (Runtime), 1024).Last_Element.More,
+              "at 1024 pixels the toolbar shows every button");
+      Archive.GUI_Runtime.Resize (Runtime, 480, 720);
       declare
          Buttons : constant Archive.GUI_Frame.Toolbar_Button_Vectors.Vector :=
-           Archive.GUI_Frame.Toolbar_Buttons (Archive.GUI_Runtime.Snapshot (Runtime), 1024);
+           Archive.GUI_Frame.Toolbar_Buttons (Archive.GUI_Runtime.Snapshot (Runtime), 480);
          More    : constant Archive.GUI_Frame.Toolbar_Button := Buttons.Last_Element;
       begin
-         Assert (More.More, "at 1024 pixels the toolbar ends in More");
+         Assert (More.More, "at 480 pixels the toolbar ends in More");
          Archive.GUI_Runtime.Clicked (Runtime, More.X + More.Width / 2, More.Y + More.Height / 2);
          Assert (Archive.Model.Toolbar_Overflow_Open (Archive.GUI_Runtime.Model (Runtime)),
                  "clicking More opens the overflow menu");
@@ -14125,7 +14132,7 @@ package body Archive_Suite.Core is
          Archive.GUI_Runtime.Clicked (Runtime, More.X + More.Width / 2, More.Y + More.Height / 2);
          declare
             Rows : constant Archive.GUI_Frame.Toolbar_Button_Vectors.Vector :=
-              Archive.GUI_Frame.Toolbar_Overflow_Rows (Archive.GUI_Runtime.Snapshot (Runtime), 1024);
+              Archive.GUI_Frame.Toolbar_Overflow_Rows (Archive.GUI_Runtime.Snapshot (Runtime), 480);
          begin
             Assert (not Rows.Is_Empty, "the overflow menu lists the commands that did not fit");
             Archive.GUI_Runtime.Clicked
@@ -14136,6 +14143,55 @@ package body Archive_Suite.Core is
          if Archive.GUI_Runtime.Snapshot (Runtime).Dialog.Visible then
             Archive.GUI_Runtime.Key_Pressed (Runtime, Guikit.Input.Key_Escape, None);
          end if;
+      end;
+      Archive.GUI_Runtime.Resize (Runtime, 1024, 720);
+
+      --  The bottom bar's view switcher: a click on a cell shows that view.
+      declare
+         Shell : constant Archive.UI.Shell_Snapshot := Archive.GUI_Runtime.Snapshot (Runtime);
+         Y     : constant Integer := Shell.Layout.Status_Y + Shell.Layout.Status_H / 2;
+         Found : Boolean := False;
+      begin
+         Assert (Archive.GUI_Frame.View_Command_At (Shell, 4, Shell.Layout.Status_Y - 1)
+                 = Archive.Commands.No_Command, "a point above the bottom bar is on no view cell");
+         for X in 0 .. 400 loop
+            if Archive.GUI_Frame.View_Command_At (Shell, X, Y) = Archive.Commands.Select_Details_View_Command then
+               Archive.GUI_Runtime.Clicked (Runtime, X, Y);
+               Found := True;
+               exit;
+            end if;
+         end loop;
+         Assert (Found, "the view switcher has a details cell");
+         Assert (Archive.GUI_Runtime.Snapshot (Runtime).Content_View.Mode = Archive.Types.Details_View,
+                 "clicking the details cell shows the details view");
+      end;
+
+      --  The pointer: a button under it changes the frame, and its tooltip
+      --  shows only once the pointer has rested.
+      declare
+         Button  : constant Archive.GUI_Frame.Toolbar_Button :=
+           Archive.GUI_Frame.Toolbar_Buttons (Archive.GUI_Runtime.Snapshot (Runtime), 1024).Element (4);
+         X       : constant Integer := Button.X + Button.Width / 2;
+         Y       : constant Integer := Button.Y + Button.Height / 2;
+         Changed : Boolean;
+      begin
+         Archive.GUI_Runtime.Pointer_Moved (Runtime, X, Y, Rested => False, Changed => Changed);
+         Assert (Changed, "moving onto a toolbar button changes the frame");
+         Assert (Archive.GUI_Runtime.Render_Frame (Runtime).Overlay_Text.Is_Empty,
+                 "a pointer that has not rested shows no tooltip");
+         Archive.GUI_Runtime.Pointer_Moved (Runtime, X + 1, Y, Rested => False, Changed => Changed);
+         Assert (not Changed, "moving within the button changes nothing");
+         Archive.GUI_Runtime.Pointer_Moved (Runtime, X + 1, Y, Rested => True, Changed => Changed);
+         Assert (Changed, "resting on the button changes the frame");
+         declare
+            Frame : constant Archive.GUI_Frame.Frame := Archive.GUI_Runtime.Render_Frame (Runtime);
+         begin
+            Assert (not Frame.Overlay_Text.Is_Empty
+                    and then Frame.Overlay_Text.First_Element.Text = Button.Label,
+                    "a rested pointer shows the button's name in a tooltip");
+         end;
+         Archive.GUI_Runtime.Pointer_Moved (Runtime, -1, -1, Rested => False, Changed => Changed);
+         Assert (Changed, "leaving the window changes the frame");
       end;
 
       --  The palette: typing filters it, Enter runs the highlighted command.

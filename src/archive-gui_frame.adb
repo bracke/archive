@@ -4,6 +4,7 @@ with Guikit.File_Icons;
 with Guikit.Layout;
 with Guikit.List_Panel;
 with Guikit.Mirroring;
+with Guikit.Segmented;
 with Guikit.Text_Fields;
 with Guikit.Widgets;
 
@@ -11,6 +12,7 @@ with Archive.Archives.Entries;
 with Archive.Folding;
 with Archive.Model;
 with Archive.Settings;
+with Archive.View_Snapshots.Breadcrumbs;
 with Archive.View_Snapshots.Command_Surfaces;
 
 package body Archive.GUI_Frame is
@@ -18,42 +20,100 @@ package body Archive.GUI_Frame is
 
    Toolbar_Button_Padding : constant Natural := 8;
 
-   --  The buttons start at the window's edge. The program's name used to
-   --  stand before them; the window's title bar says it already.
-   Toolbar_Start : constant Natural := 12;
-   Toolbar_Gap   : constant Natural := 4;
+   --  The toolbar is files': square buttons that show a picture, a gap after
+   --  the three that navigate, and the path bar in the room that is left.
+   Toolbar_Start  : constant Natural := 6;
+   Toolbar_Gap    : constant Natural := 2;
+   Group_Gap      : constant Natural := 10;
+   Path_Gap       : constant Natural := 8;
+   Path_Min_Width : constant Natural := 220;
+   Navigation_Count : constant := 3;
 
    function Button_Width (Label : Archive.Types.UString) return Natural is
      (Guikit.Layout.Label_Pixel_Width
         (To_String (Label), Guikit.Layout.Caret_Advance_Width (Archive.UI.Default_Line_Height))
       + 2 * Toolbar_Button_Padding);
 
-   --  How many of the toolbar's commands are shown as buttons.
+   --  A toolbar button's side and top edge: the bar's height less a margin.
+   function Button_Side (Shell : Archive.UI.Shell_Snapshot) return Natural is
+     (if Shell.Layout.Toolbar_H > 8 then Shell.Layout.Toolbar_H - 8 else Shell.Layout.Toolbar_H);
+
+   function Button_Top (Shell : Archive.UI.Shell_Snapshot) return Natural is
+     ((Shell.Layout.Toolbar_H - Button_Side (Shell)) / 2);
+
+   --  A command as the menus list it: its name, and whether it is enabled.
+   function Command_Row
+     (Shell : Archive.UI.Shell_Snapshot;
+      Id    : Archive.Commands.Command_Id)
+      return Archive.View_Snapshots.Command_Surfaces.Surface_Command
+   is
+      use type Archive.Commands.Command_Id;
+   begin
+      for Section of Shell.Menus.Sections loop
+         for Command of Section.Commands loop
+            if Command.Id = Id then
+               return Command;
+            end if;
+         end loop;
+      end loop;
+      return (Id => Id, others => <>);
+   end Command_Row;
+
+   --  The toolbar's commands in the order shown: back, forward and up, then
+   --  the toolbar snapshot's.
+   function Bar_Commands
+     (Shell : Archive.UI.Shell_Snapshot)
+      return Archive.View_Snapshots.Command_Surfaces.Surface_Command_Vectors.Vector
+   is
+      Result : Archive.View_Snapshots.Command_Surfaces.Surface_Command_Vectors.Vector;
+   begin
+      Result.Append (Command_Row (Shell, Archive.Commands.Navigate_Back_Command));
+      Result.Append (Command_Row (Shell, Archive.Commands.Navigate_Forward_Command));
+      Result.Append (Command_Row (Shell, Archive.Commands.Navigate_Parent_Command));
+      for Command of Shell.Toolbar.Commands loop
+         Result.Append (Command);
+      end loop;
+      return Result;
+   end Bar_Commands;
+
+   function Glyph_Of (Id : Archive.Commands.Command_Id) return Guikit.Glyph_Icons.Glyph_Kind is
+     (case Id is
+         when Archive.Commands.Navigate_Back_Command    => Guikit.Glyph_Icons.Back,
+         when Archive.Commands.Navigate_Forward_Command => Guikit.Glyph_Icons.Forward,
+         when Archive.Commands.Navigate_Parent_Command  => Guikit.Glyph_Icons.Parent,
+         when Archive.Commands.Open_Archive_Command     => Guikit.Glyph_Icons.Open,
+         when Archive.Commands.New_Archive_Command      => Guikit.Glyph_Icons.New_Document,
+         when Archive.Commands.Reload_Archive_Command   => Guikit.Glyph_Icons.Reload,
+         when Archive.Commands.Add_Files_Command        => Guikit.Glyph_Icons.Create,
+         when Archive.Commands.Remove_Selected_Command  => Guikit.Glyph_Icons.Delete,
+         when Archive.Commands.Save_Archive_Command     => Guikit.Glyph_Icons.Save,
+         when Archive.Commands.Extract_Selected_Command
+            | Archive.Commands.Extract_All_Command      => Guikit.Glyph_Icons.Extract,
+         when Archive.Commands.Verify_Archive_Command   => Guikit.Glyph_Icons.Verify,
+         when Archive.Commands.Toggle_Preview_Command   => Guikit.Glyph_Icons.Side_Panel,
+         when others                                    => Guikit.Glyph_Icons.Menu);
+
+   --  The left edge of the button after Count buttons.
+   function Button_Left (Shell : Archive.UI.Shell_Snapshot; Count : Natural) return Natural is
+     (Toolbar_Start + Count * (Button_Side (Shell) + Toolbar_Gap)
+      + (if Count >= Navigation_Count then Group_Gap else 0));
+
+   --  How many of the toolbar's commands are shown as buttons: all of them
+   --  when the path bar keeps its least width beside them, otherwise as many
+   --  as leave room for it and for the button that opens the rest.
    function Shown_Commands
      (Shell : Archive.UI.Shell_Snapshot;
       Width : Natural)
       return Natural
    is
-      Count  : constant Natural := Natural (Shell.Toolbar.Commands.Length);
-      More_W : constant Natural := Button_Width (Shell.Toolbar_More_Label);
-      X      : Natural := Toolbar_Start;
-      Fits   : Natural := 0;
+      Count : constant Natural := Natural (Bar_Commands (Shell).Length);
+      Fits  : Natural := Count;
    begin
-      for Command of Shell.Toolbar.Commands loop
-         exit when X + Button_Width (Command.Name) > Width;
-         X := X + Button_Width (Command.Name) + Toolbar_Gap;
-         Fits := Fits + 1;
-      end loop;
-      if Fits = Count then
+      if Button_Left (Shell, Count) + Path_Gap + Path_Min_Width <= Width then
          return Count;
       end if;
-      --  Make room for More after the last button shown.
-      while Fits > 0 loop
-         X := Toolbar_Start;
-         for Index in 1 .. Fits loop
-            X := X + Button_Width (Shell.Toolbar.Commands.Element (Index).Name) + Toolbar_Gap;
-         end loop;
-         exit when X + More_W <= Width;
+      --  Fits + 1: the button that opens the rest takes a place too.
+      while Fits > 0 and then Button_Left (Shell, Fits + 1) + Path_Gap + Path_Min_Width > Width loop
          Fits := Fits - 1;
       end loop;
       return Fits;
@@ -64,33 +124,149 @@ package body Archive.GUI_Frame is
       Width : Natural)
       return Toolbar_Button_Vectors.Vector
    is
-      Shown  : constant Natural := Shown_Commands (Shell, Width);
-      Result : Toolbar_Button_Vectors.Vector;
-      X      : Natural := Toolbar_Start;
+      Commands : constant Archive.View_Snapshots.Command_Surfaces.Surface_Command_Vectors.Vector :=
+        Bar_Commands (Shell);
+      Shown    : constant Natural := Shown_Commands (Shell, Width);
+      Side     : constant Natural := Button_Side (Shell);
+      Top      : constant Natural := Button_Top (Shell);
+      Result   : Toolbar_Button_Vectors.Vector;
    begin
-      --  Each button is as wide as its label, measured with the advance the
-      --  renderer draws at.
       for Index in 1 .. Shown loop
          declare
-            Command  : constant Archive.View_Snapshots.Command_Surfaces.Surface_Command :=
-              Shell.Toolbar.Commands.Element (Index);
-            Button_W : constant Natural := Button_Width (Command.Name);
+            Command : constant Archive.View_Snapshots.Command_Surfaces.Surface_Command :=
+              Commands.Element (Index);
          begin
             Result.Append
-              (Toolbar_Button'(X => X, Y => 8, Width => Button_W, Height => 28,
+              (Toolbar_Button'(X => Button_Left (Shell, Index - 1), Y => Top, Width => Side, Height => Side,
                                Command => Command.Id, Enabled => Command.Enabled, Label => Command.Name,
-                               More => False));
-            X := X + Button_W + Toolbar_Gap;
+                               More => False, Glyph => Glyph_Of (Command.Id)));
          end;
       end loop;
-      if Shown < Natural (Shell.Toolbar.Commands.Length) then
+      if Shown < Natural (Commands.Length) then
          Result.Append
-           (Toolbar_Button'(X => X, Y => 8, Width => Button_Width (Shell.Toolbar_More_Label), Height => 28,
+           (Toolbar_Button'(X => Button_Left (Shell, Shown), Y => Top, Width => Side, Height => Side,
                             Command => Archive.Commands.No_Command, Enabled => True,
-                            Label => Shell.Toolbar_More_Label, More => True));
+                            Label => Shell.Toolbar_More_Label, More => True,
+                            Glyph => Guikit.Glyph_Icons.Menu));
       end if;
       return Result;
    end Toolbar_Buttons;
+
+   --  The path bar's box: from after the last button to the window's edge.
+   procedure Path_Bar_Box
+     (Shell : Archive.UI.Shell_Snapshot;
+      Width : Natural;
+      X, Y, W, H : out Natural)
+   is
+      Buttons : constant Toolbar_Button_Vectors.Vector := Toolbar_Buttons (Shell, Width);
+      Left    : constant Natural :=
+        (if Buttons.Is_Empty then Toolbar_Start
+         else Buttons.Last_Element.X + Buttons.Last_Element.Width + Path_Gap);
+   begin
+      X := Left;
+      Y := Button_Top (Shell);
+      W := (if Width > Left + Toolbar_Start then Width - Left - Toolbar_Start else 0);
+      H := Button_Side (Shell);
+   end Path_Bar_Box;
+
+   function Path_Crumbs
+     (Shell : Archive.UI.Shell_Snapshot;
+      Width : Natural)
+      return Path_Crumb_Vectors.Vector
+   is
+      Cell_W  : constant Positive := Guikit.Layout.Caret_Advance_Width (Archive.UI.Default_Line_Height);
+      Chevron : constant Natural := 3 * Cell_W;
+      Result  : Path_Crumb_Vectors.Vector;
+      X, Y, W, H : Natural;
+      First   : Positive := 1;
+      Needed  : Natural := 0;
+   begin
+      Path_Bar_Box (Shell, Width, X, Y, W, H);
+      if not Shell.Breadcrumb.Valid or else Shell.Breadcrumb.Items.Is_Empty or else W <= 2 * Cell_W then
+         return Result;
+      end if;
+
+      --  The folders that fit, counted from the one shown backwards: the
+      --  leading ones are left out, never the directory itself.
+      First := Shell.Breadcrumb.Items.Last_Index + 1;
+      for Index in reverse Shell.Breadcrumb.Items.First_Index .. Shell.Breadcrumb.Items.Last_Index loop
+         declare
+            Item_W : constant Natural :=
+              Guikit.Layout.Label_Pixel_Width (To_String (Shell.Breadcrumb.Items.Element (Index).Name), Cell_W)
+              + Chevron;
+         begin
+            exit when Needed + Item_W + 2 * Cell_W > W and then First <= Shell.Breadcrumb.Items.Last_Index;
+            Needed := Needed + Item_W;
+            First := Index;
+         end;
+      end loop;
+
+      declare
+         Left : Natural := X + Cell_W;
+      begin
+         for Index in First .. Shell.Breadcrumb.Items.Last_Index loop
+            declare
+               Item   : constant Archive.View_Snapshots.Breadcrumbs.Breadcrumb_Item :=
+                 Shell.Breadcrumb.Items.Element (Index);
+               Name_W : constant Natural :=
+                 Natural'Min
+                   (Guikit.Layout.Label_Pixel_Width (To_String (Item.Name), Cell_W),
+                    (if X + W > Left + Cell_W then X + W - Left - Cell_W else 0));
+            begin
+               exit when Name_W = 0;
+               Result.Append
+                 (Path_Crumb'(X => Left, Y => Y, Width => Name_W, Height => H,
+                              Directory => Item.Entry_Id, Name => Item.Name));
+               Left := Left + Name_W + Chevron;
+            end;
+         end loop;
+      end;
+      return Result;
+   end Path_Crumbs;
+
+   --  The view switcher: three pictured cells at the bottom bar's left, in
+   --  files' order (rows, icons, details).
+   View_Commands : constant array (1 .. 3) of Archive.Commands.Command_Id :=
+     [Archive.Commands.Select_Compact_View_Command,
+      Archive.Commands.Select_Grid_View_Command,
+      Archive.Commands.Select_Details_View_Command];
+
+   function View_Segments (Shell : Archive.UI.Shell_Snapshot) return Guikit.Segmented.Segment_Vectors.Vector is
+      Result : Guikit.Segmented.Segment_Vectors.Vector;
+   begin
+      for Id of View_Commands loop
+         declare
+            Row : constant Archive.View_Snapshots.Command_Surfaces.Surface_Command := Command_Row (Shell, Id);
+         begin
+            Result.Append
+              (Guikit.Segmented.Segment'
+                 (Label => Row.Name, Tooltip => Row.Name, Enabled => Row.Enabled, Pictured => True));
+         end;
+      end loop;
+      return Result;
+   end View_Segments;
+
+   function View_Switcher_Width (Shell : Archive.UI.Shell_Snapshot) return Natural is
+     (Guikit.Segmented.Natural_Width (View_Segments (Shell), Archive.UI.Default_Line_Height));
+
+   function View_Command_At
+     (Shell : Archive.UI.Shell_Snapshot;
+      X, Y  : Integer)
+      return Archive.Commands.Command_Id
+   is
+      Segments : constant Guikit.Segmented.Segment_Vectors.Vector := View_Segments (Shell);
+      Cell     : Natural := 0;
+   begin
+      if Y < Shell.Layout.Status_Y or else Y >= Shell.Layout.Status_Y + Shell.Layout.Status_H then
+         return Archive.Commands.No_Command;
+      end if;
+      Cell := Guikit.Segmented.Cell_At
+        (Segments, 0, View_Switcher_Width (Shell), Archive.UI.Default_Line_Height, X);
+      if Cell in View_Commands'Range and then Segments.Element (Cell).Enabled then
+         return View_Commands (Cell);
+      end if;
+      return Archive.Commands.No_Command;
+   end View_Command_At;
 
    function Toolbar_Overflow_Rows
      (Shell : Archive.UI.Shell_Snapshot;
@@ -99,6 +275,8 @@ package body Archive.GUI_Frame is
    is
       Shown   : constant Natural := Shown_Commands (Shell, Width);
       Buttons : constant Toolbar_Button_Vectors.Vector := Toolbar_Buttons (Shell, Width);
+      Commands : constant Archive.View_Snapshots.Command_Surfaces.Surface_Command_Vectors.Vector :=
+        Bar_Commands (Shell);
       Result  : Toolbar_Button_Vectors.Vector;
       Menu_W  : Natural := 0;
       Row_H   : constant Natural := Archive.UI.Default_Line_Height + 8;
@@ -106,8 +284,8 @@ package body Archive.GUI_Frame is
       if Buttons.Is_Empty or else not Buttons.Last_Element.More then
          return Result;
       end if;
-      for Index in Shown + 1 .. Natural (Shell.Toolbar.Commands.Length) loop
-         Menu_W := Natural'Max (Menu_W, Button_Width (Shell.Toolbar.Commands.Element (Index).Name));
+      for Index in Shown + 1 .. Natural (Commands.Length) loop
+         Menu_W := Natural'Max (Menu_W, Button_Width (Commands.Element (Index).Name));
       end loop;
       declare
          More   : constant Toolbar_Button := Buttons.Last_Element;
@@ -116,15 +294,15 @@ package body Archive.GUI_Frame is
            (if More.X + Menu_W > Width and then Width > Menu_W then Width - Menu_W else More.X);
          Y      : Natural := More.Y + More.Height + 2;
       begin
-         for Index in Shown + 1 .. Natural (Shell.Toolbar.Commands.Length) loop
+         for Index in Shown + 1 .. Natural (Commands.Length) loop
             declare
                Command : constant Archive.View_Snapshots.Command_Surfaces.Surface_Command :=
-                 Shell.Toolbar.Commands.Element (Index);
+                 Commands.Element (Index);
             begin
                Result.Append
                  (Toolbar_Button'(X => Left, Y => Y, Width => Menu_W, Height => Row_H,
                                   Command => Command.Id, Enabled => Command.Enabled, Label => Command.Name,
-                                  More => False));
+                                  More => False, Glyph => Glyph_Of (Command.Id)));
                Y := Y + Row_H;
             end;
          end loop;
@@ -230,24 +408,102 @@ package body Archive.GUI_Frame is
       return Result;
    end Detail_Columns;
 
-   procedure Draw_Breadcrumb (Result : in out Frame; Shell : Archive.UI.Shell_Snapshot; W : Natural; H : Natural) is
-      pragma Unreferenced (H);
-      X : Natural := 12;
+   --  A tooltip naming what is under the pointer: under Anchor_Y, or above
+   --  it for something at the window's bottom, kept inside the window.
+   procedure Draw_Tip
+     (Result   : in out Frame;
+      W, H     : Natural;
+      Label    : Archive.Types.UString;
+      Anchor_X : Natural;
+      Anchor_Y : Natural;
+      Above    : Boolean)
+   is
+      Line_H : constant Positive := Archive.UI.Default_Line_Height;
+      Box_W  : constant Natural := Natural'Min (Button_Width (Label), W);
+      Box_H  : constant Natural := Line_H + 8;
+      Box_X  : constant Natural := (if Anchor_X + Box_W > W then W - Box_W else Anchor_X);
+      Box_Y  : constant Natural :=
+        (if Above then (if Anchor_Y > Box_H + 4 then Anchor_Y - Box_H - 4 else 0)
+         else Natural'Min (Anchor_Y + 4, (if H > Box_H then H - Box_H else 0)));
    begin
-      if Shell.Breadcrumb.Valid and then not Shell.Breadcrumb.Items.Is_Empty then
-         for Item of Shell.Breadcrumb.Items loop
-            Add_Text (Result.Text, X, Shell.Layout.Breadcrumb_Y + 4, 140, 20, Item.Name,
-                      Guikit.Draw.Text_Color);
-            Add_Accessibility
-              (Result.Accessibility, Guikit.Draw.Role_Button, X, Shell.Layout.Breadcrumb_Y,
-               140, Shell.Layout.Breadcrumb_H, Item.Name);
-            X := X + 148;
-            exit when X + 80 >= W;
-         end loop;
+      if Length (Label) = 0 or else Box_W <= 2 * Toolbar_Button_Padding then
+         return;
       end if;
-      --  With no archive open the bar is empty: its name is a screen
-      --  reader's, not a path to show.
-   end Draw_Breadcrumb;
+      Guikit.Widgets.Draw_Tooltip
+        (Result.Overlay_Rectangles, Result.Overlay_Text, W, H, Box_X, Box_Y, Box_W, Box_H,
+         Guikit.Draw.Overlay_Color, Guikit.Draw.Border_Color,
+         Box_X + Toolbar_Button_Padding, Box_Y + 4, Box_W - 2 * Toolbar_Button_Padding, Line_H,
+         Label, False, Guikit.Draw.Text_Color);
+   end Draw_Tip;
+
+   --  The path bar, in the toolbar: a field holding the folders from the
+   --  archive's root to the directory shown, a chevron between each two; the
+   --  last, the directory itself, in the text colour and the ones above it
+   --  muted. A folder under the pointer is lit, as a button is.
+   procedure Draw_Path_Bar (Result : in out Frame; Shell : Archive.UI.Shell_Snapshot; W : Natural; H : Natural) is
+      Line_H : constant Positive := Archive.UI.Default_Line_Height;
+      Cell_W : constant Positive := Guikit.Layout.Caret_Advance_Width (Line_H);
+      Crumbs : constant Path_Crumb_Vectors.Vector := Path_Crumbs (Shell, W);
+      X, Y, Box_W, Box_H : Natural;
+
+      --  A chevron pointing right, Cell_W wide, centred on (CX, CY).
+      procedure Chevron (CX, CY : Float) is
+         A : constant Float := Float (Cell_W) * 0.45;   --  half its height
+         D : constant Float := Float (Cell_W) * 0.45;   --  its depth
+         T : constant Float := Float'Max (1.5, Float (Line_H) / 14.0);
+         procedure Tri (X1, Y1, X2, Y2, X3, Y3 : Float) is
+         begin
+            Result.Triangles.Append
+              (Guikit.Draw.Triangle_Command'
+                 (X1 => X1, Y1 => Y1, X2 => X2, Y2 => Y2, X3 => X3, Y3 => Y3,
+                  Color => Guikit.Draw.Muted_Text_Color));
+         end Tri;
+      begin
+         Tri (CX - D / 2.0, CY - A, CX - D / 2.0 + T, CY - A, CX + D / 2.0 + T, CY);
+         Tri (CX - D / 2.0, CY - A, CX + D / 2.0 + T, CY, CX + D / 2.0, CY);
+         Tri (CX - D / 2.0, CY + A, CX - D / 2.0 + T, CY + A, CX + D / 2.0 + T, CY);
+         Tri (CX - D / 2.0, CY + A, CX + D / 2.0 + T, CY, CX + D / 2.0, CY);
+      end Chevron;
+   begin
+      Path_Bar_Box (Shell, W, X, Y, Box_W, Box_H);
+      if Box_W = 0 then
+         return;
+      end if;
+      Guikit.Widgets.Draw_Input_Field
+        (Result.Rectangles, W, H, X, Y, Box_W, Box_H, Guikit.Draw.Input_Color, Guikit.Draw.Border_Color);
+      --  The bar's name is a screen reader's; an empty bar shows no text.
+      Add_Accessibility
+        (Result.Accessibility, Guikit.Draw.Role_Pane, X, Y, Box_W, Box_H, Shell.Breadcrumb_Label);
+      for Index in Crumbs.First_Index .. Crumbs.Last_Index loop
+         declare
+            Crumb   : constant Path_Crumb := Crumbs.Element (Index);
+            Last    : constant Boolean := Index = Crumbs.Last_Index;
+            Hovered : constant Boolean :=
+              Shell.Pointer_X >= Crumb.X and then Shell.Pointer_X < Crumb.X + Crumb.Width
+              and then Shell.Pointer_Y >= Crumb.Y and then Shell.Pointer_Y < Crumb.Y + Crumb.Height;
+            Text_Y  : constant Natural :=
+              Crumb.Y + (if Crumb.Height > Line_H then (Crumb.Height - Line_H) / 2 else 0);
+         begin
+            if Hovered and then not Last and then Crumb.Height > 4 then
+               Result.Rectangles.Append
+                 (Guikit.Draw.Rectangle_Command'
+                    (X => (if Crumb.X > Cell_W / 2 then Crumb.X - Cell_W / 2 else 0), Y => Crumb.Y + 2,
+                     Width => Crumb.Width + Cell_W, Height => Crumb.Height - 4,
+                     Color => Guikit.Draw.Hover_Color));
+            end if;
+            Add_Text (Result.Text, Crumb.X, Text_Y, Crumb.Width, Line_H, Crumb.Name,
+                      (if Last then Guikit.Draw.Text_Color else Guikit.Draw.Muted_Text_Color));
+            Add_Accessibility
+              (Result.Accessibility, Guikit.Draw.Role_Button, Crumb.X, Crumb.Y, Crumb.Width, Crumb.Height,
+               Crumb.Name);
+            if not Last then
+               Chevron
+                 (Float (Crumb.X + Crumb.Width) + 1.5 * Float (Cell_W),
+                  Float (Crumb.Y) + Float (Crumb.Height) / 2.0);
+            end if;
+         end;
+      end loop;
+   end Draw_Path_Bar;
 
    function Content_Cells (Shell : Archive.UI.Shell_Snapshot) return Guikit.Item_Grid.Item_Layout_Vectors.Vector is
       Items   : Guikit.Item_Grid.Layout_Item_Vectors.Vector;
@@ -698,9 +954,69 @@ package body Archive.GUI_Frame is
                          W, Shell.Layout.Status_H, Shell.Status_Bar.Accessible_Name,
                          Description => Shell.Status_Bar.Text);
 
-      Add_Text (Result.Text, 12, Shell.Layout.Status_Y + 4, W - 24, 20, Shell.Status_Bar.Text,
-                Guikit.Draw.Muted_Text_Color);
-      Draw_Breadcrumb (Result, Shell, W, H);
+      --  The bottom bar, as files lays it out: the view switcher, three
+      --  pictured cells, at its left, and what the archive says after it.
+      declare
+         Line_H   : constant Positive := Archive.UI.Default_Line_Height;
+         Segments : constant Guikit.Segmented.Segment_Vectors.Vector := View_Segments (Shell);
+         Switch_W : constant Natural := Natural'Min (View_Switcher_Width (Shell), W);
+         Active   : constant Natural :=
+           (case Shell.Content_View.Mode is
+               when Archive.Types.Compact_View => 1,
+               when Archive.Types.Grid_View    => 2,
+               when Archive.Types.Details_View => 3);
+         Glyphs   : constant array (1 .. 3) of Guikit.Glyph_Icons.Glyph_Kind :=
+           [Guikit.Glyph_Icons.View_Small, Guikit.Glyph_Icons.View_Large, Guikit.Glyph_Icons.View_Details];
+         Seg_Tips : Guikit.Draw.Tooltip_Command_Vectors.Vector;
+         Text_X   : constant Natural := Switch_W + 12;
+      begin
+         Guikit.Segmented.Build_Frame
+           (Segments      => Segments,
+            Active        => Active,
+            Region_X      => 0,
+            Region_Y      => Shell.Layout.Status_Y,
+            Region_Width  => Switch_W,
+            Region_Height => Shell.Layout.Status_H,
+            Clip_Width    => W,
+            Clip_Height   => H,
+            Line_Height   => Line_H,
+            Hover_X       => Shell.Pointer_X,
+            Hover_Y       => Shell.Pointer_Y,
+            Rectangles    => Result.Rectangles,
+            Text          => Result.Text,
+            Tooltips      => Seg_Tips,
+            Accessibility => Result.Accessibility);
+         for Cell in Glyphs'Range loop
+            declare
+               Cell_X, Cell_W : Natural;
+               Size : Natural;
+            begin
+               Guikit.Segmented.Cell_Bounds (Segments, 0, Switch_W, Line_H, Cell, Cell_X, Cell_W);
+               Size := Natural'Min (Natural'Min (Line_H, Cell_W), Shell.Layout.Status_H);
+               Guikit.Glyph_Icons.Draw
+                 (Result.Triangles, W, H, Glyphs (Cell),
+                  Cell_X + (Cell_W - Size) / 2,
+                  Shell.Layout.Status_Y + (Shell.Layout.Status_H - Size) / 2, Size,
+                  (if Segments.Element (Cell).Enabled then Guikit.Draw.Text_Color
+                   else Guikit.Draw.Disabled_Text_Color));
+            end;
+         end loop;
+         if Shell.Pointer_Rested then
+            --  A tooltip command is a cell's rectangle and its text: the one
+            --  under the pointer is shown.
+            for Tip of Seg_Tips loop
+               if Shell.Pointer_X >= Tip.X and then Shell.Pointer_X < Tip.X + Tip.Width
+                 and then Shell.Pointer_Y >= Tip.Y and then Shell.Pointer_Y < Tip.Y + Tip.Height
+               then
+                  Draw_Tip (Result, W, H, Tip.Text, Tip.X, Shell.Layout.Status_Y, Above => True);
+               end if;
+            end loop;
+         end if;
+         Add_Text (Result.Text, Text_X, Shell.Layout.Status_Y + (Shell.Layout.Status_H - Line_H) / 2,
+                   (if W > Text_X + 12 then W - Text_X - 12 else 0), Line_H, Shell.Status_Bar.Text,
+                   Guikit.Draw.Muted_Text_Color);
+      end;
+      Draw_Path_Bar (Result, Shell, W, H);
       Draw_Content (Result, Shell, W, H);
       if Shell.Layout.Preview_W > 0 then
          Add_Text (Result.Text, Shell.Layout.Preview_X + 12, Shell.Layout.Content_Y + 8,
@@ -708,15 +1024,32 @@ package body Archive.GUI_Frame is
          Draw_Preview_Panel (Result, Shell, W, H);
       end if;
 
+      --  The toolbar's buttons: a picture each, lit under the pointer, and
+      --  named by a tooltip once the pointer has rested on one.
       for Button of Toolbar_Buttons (Shell, W) loop
-         Guikit.Widgets.Draw_Button
-           (Result.Rectangles, Result.Text, W, H, Button.X, Button.Y, Button.Width, Button.Height,
-            Guikit.Draw.Input_Color, Guikit.Draw.Border_Color, Toolbar_Button_Padding,
-            Button.Label, False, Archive.UI.Default_Line_Height,
-            (if Button.Enabled then Guikit.Draw.Text_Color else Guikit.Draw.Disabled_Text_Color));
-         Add_Accessibility
-           (Result.Accessibility, Guikit.Draw.Role_Button, Button.X, Button.Y, Button.Width, Button.Height,
-            Button.Label, Enabled => Button.Enabled);
+         declare
+            Hovered : constant Boolean :=
+              Shell.Pointer_X >= Button.X and then Shell.Pointer_X < Button.X + Button.Width
+              and then Shell.Pointer_Y >= Button.Y and then Shell.Pointer_Y < Button.Y + Button.Height;
+            Inset   : constant Natural := Button.Width / 6;
+         begin
+            if Hovered and then Button.Enabled then
+               Result.Rectangles.Append
+                 (Guikit.Draw.Rectangle_Command'
+                    (X => Button.X, Y => Button.Y, Width => Button.Width, Height => Button.Height,
+                     Color => Guikit.Draw.Hover_Color));
+            end if;
+            Guikit.Glyph_Icons.Draw
+              (Result.Triangles, W, H, Button.Glyph, Button.X + Inset, Button.Y + Inset,
+               (if Button.Width > 2 * Inset then Button.Width - 2 * Inset else 0),
+               (if Button.Enabled then Guikit.Draw.Text_Color else Guikit.Draw.Disabled_Text_Color));
+            Add_Accessibility
+              (Result.Accessibility, Guikit.Draw.Role_Button, Button.X, Button.Y, Button.Width, Button.Height,
+               Button.Label, Enabled => Button.Enabled);
+            if Hovered and then Shell.Pointer_Rested and then not Shell.Toolbar_Overflow_Open then
+               Draw_Tip (Result, W, H, Button.Label, Button.X, Button.Y + Button.Height, Above => False);
+            end if;
+         end;
       end loop;
 
       if Shell.Toolbar_Overflow_Open then
@@ -847,7 +1180,10 @@ package body Archive.GUI_Frame is
         (Valid               => Rendered.Layout.Width > 0
                                 and then Rendered.Layout.Height > 0
                                 and then Rects >= 5
-                                and then Texts >= 4
+                                --  The toolbar's buttons are pictures: a
+                                --  shell with no archive shows little text.
+                                and then Texts >= 1
+                                and then not Rendered.Triangles.Is_Empty
                                 and then Nodes >= 4
                                 and then Natural (Batch.Vertices.Length) > 0,
          Rectangle_Count     => Rects + Natural (Rendered.Overlay_Rectangles.Length),

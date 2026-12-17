@@ -150,6 +150,11 @@ package body Archive.Application.Windows is
    --  the real one; presses closer together than this are one click.
    Click_Bounce : constant Glfw.Seconds := 0.04;
 
+   --  A tooltip shows once the pointer has stood this long within
+   --  Tooltip_Slop pixels, as files' do.
+   Tooltip_Rest : constant Glfw.Seconds := 0.5;
+   Tooltip_Slop : constant := 4;
+
    --  A second click this soon after the first, near it, is a double click.
    Double_Click_Time : constant Glfw.Seconds := 0.4;
    Double_Click_Slop : constant := 4;
@@ -164,6 +169,13 @@ package body Archive.Application.Windows is
       Last_Press  : Glfw.Seconds := 0.0;
       Press_X     : Integer := 0;
       Press_Y     : Integer := 0;
+      Mouse_Inside : Boolean := False;
+      --  Whether the pointer is over the window.
+      Rest_X      : Integer := 0;
+      Rest_Y      : Integer := 0;
+      Moved_At    : Glfw.Seconds := 0.0;
+      --  Where and when the pointer last moved more than a tremor: it has
+      --  rested, for a tooltip, once Tooltip_Rest has passed since.
    end record;
    type Window_Access is access all Desktop_Window;
 
@@ -185,6 +197,9 @@ package body Archive.Application.Windows is
      (Object : not null access Desktop_Window;
       X      : Glfw.Input.Mouse.Coordinate;
       Y      : Glfw.Input.Mouse.Coordinate);
+   overriding procedure Mouse_Entered
+     (Object : not null access Desktop_Window;
+      Action : Glfw.Input.Mouse.Enter_Action);
 
    --  The guikit key for a GLFW key. The two enumerations name the keys alike
    --  ("A" / "Key_A", "Key_End" / "Key_End"); Enter is guikit's Return.
@@ -302,6 +317,8 @@ package body Archive.Application.Windows is
             Object.Have_Press := not Double;
          end;
          Object.Last_Press := Now;
+         --  A press takes a tooltip down and starts the wait again.
+         Object.Moved_At := Now;
          Object.Press_X := Object.Mouse_X;
          Object.Press_Y := Object.Mouse_Y;
       end if;
@@ -314,7 +331,47 @@ package body Archive.Application.Windows is
    begin
       Object.Mouse_X := Integer (X);
       Object.Mouse_Y := Integer (Y);
+      Object.Mouse_Inside := True;
+      if abs (Object.Mouse_X - Object.Rest_X) > Tooltip_Slop
+        or else abs (Object.Mouse_Y - Object.Rest_Y) > Tooltip_Slop
+      then
+         Object.Rest_X := Object.Mouse_X;
+         Object.Rest_Y := Object.Mouse_Y;
+         Object.Moved_At := Glfw.Time;
+      end if;
    end Mouse_Position_Changed;
+
+   overriding procedure Mouse_Entered
+     (Object : not null access Desktop_Window;
+      Action : Glfw.Input.Mouse.Enter_Action)
+   is
+      use type Glfw.Input.Mouse.Enter_Action;
+   begin
+      Object.Mouse_Inside := Action = Glfw.Input.Mouse.Entering;
+      Object.Moved_At := Glfw.Time;
+   end Mouse_Entered;
+
+   --  Tell the runtime where the pointer is and whether it has rested, and
+   --  drop the cached frame when that changes what a frame shows: a button
+   --  lit, a tooltip up.
+   procedure Track_Pointer
+     (Object  : not null access Desktop_Window;
+      Runtime : in out Archive.GUI_Runtime.Runtime_State;
+      Cache   : in out Render_Cache)
+   is
+      use type Glfw.Seconds;
+      Changed : Boolean;
+   begin
+      Archive.GUI_Runtime.Pointer_Moved
+        (Runtime,
+         (if Object.Mouse_Inside then Object.Mouse_X else -1),
+         (if Object.Mouse_Inside then Object.Mouse_Y else -1),
+         Rested  => Object.Mouse_Inside and then Glfw.Time - Object.Moved_At >= Tooltip_Rest,
+         Changed => Changed);
+      if Changed then
+         Cache.Frame_Valid := False;
+      end if;
+   end Track_Pointer;
 
    --  Hand the window's queued input to the runtime, in arrival order.
    procedure Drain_Input
@@ -819,6 +876,7 @@ package body Archive.Application.Windows is
       Glfw.Windows.Enable_Callback (As_Window (Handle), Glfw.Windows.Callbacks.Key);
       Glfw.Windows.Enable_Callback (As_Window (Handle), Glfw.Windows.Callbacks.Mouse_Button);
       Glfw.Windows.Enable_Callback (As_Window (Handle), Glfw.Windows.Callbacks.Mouse_Position);
+      Glfw.Windows.Enable_Callback (As_Window (Handle), Glfw.Windows.Callbacks.Mouse_Enter);
       Archive.GUI_Runtime.Initialize (Runtime, Width => 1024, Height => 768);
       if Initial_Path /= "" then
          Archive.GUI_Runtime.Start_Open_Archive (Runtime, Initial_Path);
@@ -831,6 +889,7 @@ package body Archive.Application.Windows is
       while not Glfw.Windows.Should_Close (As_Window (Handle)) loop
          Serve_Screen_Reader (Handle, Runtime, Cache);
          Drain_Input (Handle, Runtime);
+         Track_Pointer (Handle, Runtime, Cache);
          Render_Once (Runtime, As_Window (Handle), Vulkan, Cache,
                       Force => False, Status => Status);
          --  Wait a frame's worth so input stays prompt and a running archive-open

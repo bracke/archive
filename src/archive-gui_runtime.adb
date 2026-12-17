@@ -48,9 +48,70 @@ package body Archive.GUI_Runtime is
    end Snapshot;
 
    function Render_Frame (Runtime : Runtime_State) return Archive.GUI_Frame.Frame is
+      Shell : Archive.UI.Shell_Snapshot := Snapshot (Runtime);
    begin
-      return Archive.GUI_Frame.Build (Snapshot (Runtime));
+      Shell.Pointer_X := Runtime.Pointer_X;
+      Shell.Pointer_Y := Runtime.Pointer_Y;
+      Shell.Pointer_Rested := Runtime.Pointer_Rested;
+      return Archive.GUI_Frame.Build (Shell);
    end Render_Frame;
+
+   --  What the pointer is over, as far as a frame shows it: a toolbar button,
+   --  a folder of the path bar or a cell of the view switcher, each numbered
+   --  apart, 0 for anything else.
+   function Hover_Target (Runtime : Runtime_State; X, Y : Integer) return Natural is
+      Shell : constant Archive.UI.Shell_Snapshot := Snapshot (Runtime);
+      Index : Natural := 0;
+   begin
+      if X < 0 or else Y < 0 then
+         return 0;
+      end if;
+      if Y < Shell.Layout.Toolbar_H then
+         for Button of Archive.GUI_Frame.Toolbar_Buttons (Shell, Runtime.Config.Width) loop
+            Index := Index + 1;
+            if X >= Button.X and then X < Button.X + Button.Width
+              and then Y >= Button.Y and then Y < Button.Y + Button.Height
+            then
+               return Index;
+            end if;
+         end loop;
+         Index := 100;
+         for Crumb of Archive.GUI_Frame.Path_Crumbs (Shell, Runtime.Config.Width) loop
+            Index := Index + 1;
+            if X >= Crumb.X and then X < Crumb.X + Crumb.Width
+              and then Y >= Crumb.Y and then Y < Crumb.Y + Crumb.Height
+            then
+               return Index;
+            end if;
+         end loop;
+      elsif Y >= Shell.Layout.Status_Y then
+         declare
+            Command : constant Archive.Commands.Command_Id := Archive.GUI_Frame.View_Command_At (Shell, X, Y);
+         begin
+            if Command /= Archive.Commands.No_Command then
+               return 1000 + Archive.Commands.Command_Id'Pos (Command);
+            end if;
+         end;
+      end if;
+      return 0;
+   end Hover_Target;
+
+   procedure Pointer_Moved
+     (Runtime : in out Runtime_State;
+      X, Y    : Integer;
+      Rested  : Boolean;
+      Changed : out Boolean)
+   is
+      Before : constant Natural := Hover_Target (Runtime, Runtime.Pointer_X, Runtime.Pointer_Y);
+      After  : constant Natural := Hover_Target (Runtime, X, Y);
+   begin
+      --  Only what a frame shows counts: the control under the pointer, and
+      --  whether its tooltip is up.
+      Changed := Before /= After or else (After /= 0 and then Rested /= Runtime.Pointer_Rested);
+      Runtime.Pointer_X := X;
+      Runtime.Pointer_Y := Y;
+      Runtime.Pointer_Rested := Rested;
+   end Pointer_Moved;
 
    function Model (Runtime : Runtime_State) return Archive.Model.Application_Model is
    begin
@@ -658,6 +719,31 @@ package body Archive.GUI_Runtime is
             end if;
          end;
       end if;
+
+      --  A folder of the path bar shows that directory.
+      for Crumb of Archive.GUI_Frame.Path_Crumbs (Shell, Runtime.Config.Width) loop
+         if X >= Crumb.X and then X < Crumb.X + Crumb.Width
+           and then Y >= Crumb.Y and then Y < Crumb.Y + Crumb.Height
+         then
+            Archive.Model.Set_Current_Directory (Runtime.App_Model, Crumb.Directory);
+            return;
+         end if;
+      end loop;
+
+      --  A cell of the view switcher shows that view.
+      declare
+         View : constant Archive.Commands.Command_Id := Archive.GUI_Frame.View_Command_At (Shell, X, Y);
+      begin
+         if View /= Archive.Commands.No_Command then
+            declare
+               Ignored : constant Archive.UI.Dispatch_Result :=
+                 Dispatch_Command (Runtime, View, Archive.UI.Toolbar_Source);
+            begin
+               null;
+            end;
+            return;
+         end if;
+      end;
 
       for Button of Archive.GUI_Frame.Toolbar_Buttons (Shell, Runtime.Config.Width) loop
          if X >= Button.X and then X < Button.X + Button.Width
