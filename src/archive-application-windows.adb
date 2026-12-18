@@ -176,6 +176,12 @@ package body Archive.Application.Windows is
       Moved_At    : Glfw.Seconds := 0.0;
       --  Where and when the pointer last moved more than a tremor: it has
       --  rested, for a tooltip, once Tooltip_Rest has passed since.
+      Live_Runtime : access Archive.GUI_Runtime.Runtime_State := null;
+      Live_Vulkan  : access Guikit.Vulkan.Vulkan_Renderer := null;
+      Live_Cache   : access Render_Cache := null;
+      Waiting      : Boolean := False;
+      --  What the running loop draws with, and whether it is inside its
+      --  wait for events: the only time Refresh may draw.
    end record;
    type Window_Access is access all Desktop_Window;
 
@@ -200,6 +206,11 @@ package body Archive.Application.Windows is
    overriding procedure Mouse_Entered
      (Object : not null access Desktop_Window;
       Action : Glfw.Input.Mouse.Enter_Action);
+   --  Draw the window when the window system asks for it. A resize by
+   --  dragging runs inside the wait for events on Windows and macOS, so the
+   --  loop draws nothing until the drag ends and the system stretches the
+   --  last frame meanwhile; drawing here keeps the content at its size.
+   overriding procedure Refresh (Object : not null access Desktop_Window);
 
    --  The guikit key for a GLFW key. The two enumerations name the keys alike
    --  ("A" / "Key_A", "Key_End" / "Key_End"); Enter is guikit's Return.
@@ -852,13 +863,35 @@ package body Archive.Application.Windows is
       end loop;
    end Serve_Screen_Reader;
 
+   overriding procedure Refresh (Object : not null access Desktop_Window) is
+      Status : Guikit.Vulkan.Vulkan_Status;
+   begin
+      if not Object.Waiting
+        or else Object.Live_Runtime = null
+        or else Object.Live_Vulkan = null
+        or else Object.Live_Cache = null
+      then
+         return;
+      end if;
+      --  Not re-entered: drawing may itself pump the window system.
+      Object.Waiting := False;
+      Render_Once
+        (Object.Live_Runtime.all, Glfw.Windows.Window (Object.all)'Access,
+         Object.Live_Vulkan.all, Object.Live_Cache.all,
+         Force => False, Status => Status);
+      Object.Waiting := True;
+   exception
+      when others =>
+         Object.Waiting := True;
+   end Refresh;
+
    procedure Run (Initial_Path : String := "") is
       Handle      : Window_Access := null;
-      Runtime     : Archive.GUI_Runtime.Runtime_State;
-      Vulkan      : Guikit.Vulkan.Vulkan_Renderer;
+      Runtime     : aliased Archive.GUI_Runtime.Runtime_State;
+      Vulkan      : aliased Guikit.Vulkan.Vulkan_Renderer;
       Status      : Guikit.Vulkan.Vulkan_Status := Guikit.Vulkan.Vulkan_Not_Initialized;
       Initialized : Boolean := False;
-      Cache       : Render_Cache;
+      Cache       : aliased Render_Cache;
    begin
       Glfw.Init;
       Initialized := True;
@@ -877,6 +910,7 @@ package body Archive.Application.Windows is
       Glfw.Windows.Enable_Callback (As_Window (Handle), Glfw.Windows.Callbacks.Mouse_Button);
       Glfw.Windows.Enable_Callback (As_Window (Handle), Glfw.Windows.Callbacks.Mouse_Position);
       Glfw.Windows.Enable_Callback (As_Window (Handle), Glfw.Windows.Callbacks.Mouse_Enter);
+      Glfw.Windows.Enable_Callback (As_Window (Handle), Glfw.Windows.Callbacks.Refresh);
       Archive.GUI_Runtime.Initialize (Runtime, Width => 1024, Height => 768);
       if Initial_Path /= "" then
          Archive.GUI_Runtime.Start_Open_Archive (Runtime, Initial_Path);
@@ -896,7 +930,12 @@ package body Archive.Application.Windows is
          --  (which signals internally, not through a window event) keeps ticking.
          --  The Render_Cache skips presenting unchanged frames, so this does not
          --  cost idle CPU.
+         Handle.Live_Runtime := Runtime'Unchecked_Access;
+         Handle.Live_Vulkan := Vulkan'Unchecked_Access;
+         Handle.Live_Cache := Cache'Unchecked_Access;
+         Handle.Waiting := True;
          Guikit.Vulkan.Wait_For_Events (Event_Wait_Timeout);
+         Handle.Waiting := False;
       end loop;
 
       Guikit.Accessibility.Session.Forget (Window_Id);
