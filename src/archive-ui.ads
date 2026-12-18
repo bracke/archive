@@ -301,6 +301,12 @@ package Archive.UI is
       Settings_Section   : Natural := 0;
       Settings_Focus_Key : Archive.Types.UString;
       --  The settings panel's shown section and focused field.
+      Filter_Text        : Archive.Types.UString;
+      Filter_Placeholder : Archive.Types.UString;
+      --  The search field's text, and what it shows while empty.
+      Filter_Editing     : Boolean := False;
+      Filter_Cursor      : Natural := 0;
+      --  Whether the search field holds the keyboard, and its caret in bytes.
       Pointer_X      : Integer := -1;
       Pointer_Y      : Integer := -1;
       --  Where the pointer is, -1 when it is not over the window.

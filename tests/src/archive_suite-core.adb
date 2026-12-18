@@ -14194,6 +14194,57 @@ package body Archive_Suite.Core is
          Assert (Changed, "leaving the window changes the frame");
       end;
 
+      --  The search field: a click or Ctrl+F gives it the keyboard, typing
+      --  filters the entries shown, Escape clears and then leaves it.
+      declare
+         Shell : constant Archive.UI.Shell_Snapshot := Archive.GUI_Runtime.Snapshot (Runtime);
+         Rows  : constant Natural := Natural (Shell.Content_Rows.Length);
+         Ctrl  : constant Guikit.Input.Modifier_Set := [Guikit.Input.Control_Key => True, others => False];
+         X, Y, W, H : Natural;
+         Path_X, Path_Y, Path_W, Path_H : Natural := 0;
+      begin
+         Archive.GUI_Frame.Search_Box (Shell, 1024, X, Y, W, H);
+         Assert (W > 0 and then X + W <= 1024, "the toolbar ends in a search field");
+         for Crumb of Archive.GUI_Frame.Path_Crumbs (Shell, 1024) loop
+            Path_X := Crumb.X;
+            Path_Y := Crumb.Y;
+            Path_W := Crumb.Width;
+            Path_H := Crumb.Height;
+         end loop;
+         Assert (Path_X + Path_W <= X and then Path_Y + Path_H > Y,
+                 "the path bar stands before the search field, on its row");
+         Assert (Rows > 0, "the open archive shows entries");
+         Assert (not Archive.GUI_Runtime.Editing_Text (Runtime), "the search field starts without the keyboard");
+         Archive.GUI_Runtime.Clicked (Runtime, X + W / 2, Y + H / 2);
+         Assert (Archive.GUI_Runtime.Editing_Text (Runtime), "a click gives the search field the keyboard");
+         Archive.GUI_Runtime.Text_Typed (Runtime, "no such entry");
+         Archive.GUI_Runtime.Key_Pressed (Runtime, Guikit.Input.Key_Space, None);
+         Assert (Archive.Model.Filter_Text (Archive.GUI_Runtime.Model (Runtime)) = "no such entry",
+                 "typed text becomes the filter");
+         Assert (Archive.GUI_Runtime.Snapshot (Runtime).Content_Rows.Is_Empty,
+                 "a filter no entry matches shows none");
+         Archive.GUI_Runtime.Key_Pressed (Runtime, Guikit.Input.Key_Backspace, Ctrl);
+         Assert (Archive.Model.Filter_Text (Archive.GUI_Runtime.Model (Runtime)) = "no such ",
+                 "Ctrl+Backspace deletes a word");
+         Archive.GUI_Runtime.Key_Pressed (Runtime, Guikit.Input.Key_Home, None);
+         Archive.GUI_Runtime.Text_Typed (Runtime, "x");
+         Assert (Archive.Model.Filter_Text (Archive.GUI_Runtime.Model (Runtime)) = "xno such ",
+                 "text is typed at the caret");
+         Assert (Archive.GUI_Runtime.Validate (Runtime).Ready, "the frame with a filter typed is valid");
+         Archive.GUI_Runtime.Key_Pressed (Runtime, Guikit.Input.Key_Escape, None);
+         Assert (Archive.Model.Filter_Text (Archive.GUI_Runtime.Model (Runtime)) = ""
+                 and then Archive.GUI_Runtime.Editing_Text (Runtime),
+                 "Escape clears the filter and keeps the field");
+         Assert (Natural (Archive.GUI_Runtime.Snapshot (Runtime).Content_Rows.Length) = Rows,
+                 "clearing the filter shows every entry again");
+         Archive.GUI_Runtime.Key_Pressed (Runtime, Guikit.Input.Key_Escape, None);
+         Assert (not Archive.GUI_Runtime.Editing_Text (Runtime), "Escape on an empty field leaves it");
+         Archive.GUI_Runtime.Key_Pressed (Runtime, Guikit.Input.Key_F, Ctrl);
+         Assert (Archive.GUI_Runtime.Editing_Text (Runtime), "Ctrl+F gives the search field the keyboard");
+         Archive.GUI_Runtime.Clicked (Runtime, 2, Shell.Layout.Content_Y + Shell.Layout.Content_H - 2);
+         Assert (not Archive.GUI_Runtime.Editing_Text (Runtime), "a click elsewhere takes the keyboard back");
+      end;
+
       --  The palette: typing filters it, Enter runs the highlighted command.
       declare
          Ignored : constant Archive.UI.Dispatch_Result :=

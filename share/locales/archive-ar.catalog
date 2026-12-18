@@ -205,6 +205,7 @@ ar.ui.dialog.none = لا يوجد مربع حوار
 ar.ui.dialog.open_archive = فتح أرشيف
 ar.ui.toolbar.more = المزيد
 ar.ui.close = إغلاق
+ar.ui.filter.placeholder = بحث
 ar.ui.command_palette.empty = لا توجد أوامر مطابقة
 ar.ui.dialog.path_hint = Enter للتأكيد، وEsc للإلغاء.
 ar.ui.dialog.add_files = إضافة ملفات

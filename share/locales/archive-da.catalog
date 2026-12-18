@@ -205,6 +205,7 @@ da.ui.dialog.none = Ingen dialog
 da.ui.dialog.open_archive = Åbn arkiv
 da.ui.toolbar.more = Mere
 da.ui.close = Luk
+da.ui.filter.placeholder = find
 da.ui.command_palette.empty = Ingen matchende kommandoer
 da.ui.dialog.path_hint = Enter bekræfter, Esc annullerer.
 da.ui.dialog.add_files = Tilføj filer

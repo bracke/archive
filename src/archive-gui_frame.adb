@@ -27,6 +27,10 @@ package body Archive.GUI_Frame is
    Group_Gap      : constant Natural := 10;
    Path_Gap       : constant Natural := 8;
    Path_Min_Width : constant Natural := 220;
+   Search_Width   : constant Natural := 180;
+   --  What stands after the buttons at the least: the path bar, a gap and
+   --  the search field.
+   Tail_Min_Width : constant Natural := Path_Min_Width + Path_Gap + Search_Width;
    Navigation_Count : constant := 3;
 
    function Button_Width (Label : Archive.Types.UString) return Natural is
@@ -109,11 +113,11 @@ package body Archive.GUI_Frame is
       Count : constant Natural := Natural (Bar_Commands (Shell).Length);
       Fits  : Natural := Count;
    begin
-      if Button_Left (Shell, Count) + Path_Gap + Path_Min_Width <= Width then
+      if Button_Left (Shell, Count) + Path_Gap + Tail_Min_Width <= Width then
          return Count;
       end if;
       --  Fits + 1: the button that opens the rest takes a place too.
-      while Fits > 0 and then Button_Left (Shell, Fits + 1) + Path_Gap + Path_Min_Width > Width loop
+      while Fits > 0 and then Button_Left (Shell, Fits + 1) + Path_Gap + Tail_Min_Width > Width loop
          Fits := Fits - 1;
       end loop;
       return Fits;
@@ -152,7 +156,25 @@ package body Archive.GUI_Frame is
       return Result;
    end Toolbar_Buttons;
 
-   --  The path bar's box: from after the last button to the window's edge.
+   procedure Search_Box
+     (Shell : Archive.UI.Shell_Snapshot;
+      Width : Natural;
+      X, Y, W, H : out Natural)
+   is
+      Buttons : constant Toolbar_Button_Vectors.Vector := Toolbar_Buttons (Shell, Width);
+      Left    : constant Natural :=
+        (if Buttons.Is_Empty then Toolbar_Start
+         else Buttons.Last_Element.X + Buttons.Last_Element.Width + Path_Gap);
+      Shown   : constant Boolean :=
+        Shell.Layout.Toolbar_H > 0 and then Width >= Left + Search_Width + Toolbar_Start;
+   begin
+      X := (if Shown then Width - Toolbar_Start - Search_Width else 0);
+      Y := Button_Top (Shell);
+      W := (if Shown then Search_Width else 0);
+      H := Button_Side (Shell);
+   end Search_Box;
+
+   --  The path bar's box: from after the last button to the search field.
    procedure Path_Bar_Box
      (Shell : Archive.UI.Shell_Snapshot;
       Width : Natural;
@@ -167,6 +189,14 @@ package body Archive.GUI_Frame is
       Y := Button_Top (Shell);
       W := (if Width > Left + Toolbar_Start then Width - Left - Toolbar_Start else 0);
       H := Button_Side (Shell);
+      declare
+         Search_X, Search_Y, Search_W, Search_H : Natural;
+      begin
+         Search_Box (Shell, Width, Search_X, Search_Y, Search_W, Search_H);
+         if Search_W > 0 then
+            W := (if Search_X > Left + Path_Gap then Search_X - Path_Gap - Left else 0);
+         end if;
+      end;
    end Path_Bar_Box;
 
    function Path_Crumbs
@@ -504,6 +534,60 @@ package body Archive.GUI_Frame is
          end;
       end loop;
    end Draw_Path_Bar;
+
+   --  The search field: the filter typed, or its placeholder while empty,
+   --  outlined and with a caret while it holds the keyboard.
+   procedure Draw_Search_Field (Result : in out Frame; Shell : Archive.UI.Shell_Snapshot; W : Natural; H : Natural) is
+      Line_H : constant Positive := Archive.UI.Default_Line_Height;
+      Pad    : constant Natural := 6;
+      X, Y, Box_W, Box_H : Natural;
+   begin
+      Search_Box (Shell, W, X, Y, Box_W, Box_H);
+      if Box_W <= 2 * Pad then
+         return;
+      end if;
+      declare
+         Typed  : constant String := To_String (Shell.Filter_Text);
+         Text_W : constant Natural := Box_W - 2 * Pad;
+         Text_Y : constant Natural := Y + (if Box_H > Line_H then (Box_H - Line_H) / 2 else 0);
+         Cursor : constant Natural := Natural'Min (Shell.Filter_Cursor, Typed'Length);
+         View   : constant Guikit.Text_Fields.View :=
+           Guikit.Text_Fields.View_Of (Typed, Cursor, Text_W, Line_H, Caret_Width => 2);
+      begin
+         Guikit.Widgets.Draw_Input_Field
+           (Result.Rectangles, W, H, X, Y, Box_W, Box_H, Guikit.Draw.Input_Color,
+            (if Shell.Filter_Editing then Guikit.Draw.Selection_Color else Guikit.Draw.Border_Color));
+         if Typed = "" then
+            if not Shell.Filter_Editing then
+               Add_Text (Result.Text, X + Pad, Text_Y, Text_W, Line_H, Shell.Filter_Placeholder,
+                         Guikit.Draw.Muted_Text_Color);
+            end if;
+         elsif Typed'Length > View.Skip_Bytes then
+            Result.Text.Append
+              (Guikit.Draw.Text_Command'
+                 (X            => X + Pad,
+                  Y            => Text_Y,
+                  Width        => Text_W,
+                  Height       => Line_H,
+                  Text         => To_Unbounded_String (Typed (Typed'First + View.Skip_Bytes .. Typed'Last)),
+                  Color        => Guikit.Draw.Text_Color,
+                  Truncated    => False,
+                  Scale_To_Box => False,
+                  Align_End    => False,
+                  Italic       => False,
+                  Mirror_Glyph => False,
+                  Cut_Columns  => View.Cut_Columns));
+         end if;
+         if Shell.Filter_Editing then
+            Guikit.Widgets.Draw_Caret
+              (Result.Rectangles, W, H, X + Pad + View.Caret_X, Text_Y, 2, Line_H, Guikit.Draw.Text_Color);
+         end if;
+         Add_Accessibility
+           (Result.Accessibility, Guikit.Draw.Role_Text_Input, X, Y, Box_W, Box_H,
+            (if Typed = "" then Shell.Filter_Placeholder else Shell.Filter_Text),
+            Description => Shell.Filter_Placeholder, Focused => Shell.Filter_Editing);
+      end;
+   end Draw_Search_Field;
 
    function Content_Cells (Shell : Archive.UI.Shell_Snapshot) return Guikit.Item_Grid.Item_Layout_Vectors.Vector is
       Items   : Guikit.Item_Grid.Layout_Item_Vectors.Vector;
@@ -1017,6 +1101,7 @@ package body Archive.GUI_Frame is
                    Guikit.Draw.Muted_Text_Color);
       end;
       Draw_Path_Bar (Result, Shell, W, H);
+      Draw_Search_Field (Result, Shell, W, H);
       Draw_Content (Result, Shell, W, H);
       if Shell.Layout.Preview_W > 0 then
          Add_Text (Result.Text, Shell.Layout.Preview_X + 12, Shell.Layout.Content_Y + 8,

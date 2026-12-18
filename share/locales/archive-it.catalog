@@ -205,6 +205,7 @@ it.ui.dialog.none = Nessuna finestra di dialogo
 it.ui.dialog.open_archive = Apri archivio
 it.ui.toolbar.more = Altro
 it.ui.close = Chiudi
+it.ui.filter.placeholder = cerca
 it.ui.command_palette.empty = Nessun comando corrispondente
 it.ui.dialog.path_hint = Invio conferma, Esc annulla.
 it.ui.dialog.add_files = Aggiungi file

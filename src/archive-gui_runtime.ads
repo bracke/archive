@@ -127,7 +127,10 @@ package Archive.GUI_Runtime is
    --  Window input, in the order it arrived. A path dialog takes typed text,
    --  Backspace and Enter; the command palette takes typed text, Backspace,
    --  Up/Down and Enter; anything else goes to Dispatch_Shortcut (Escape,
-   --  Tab focus, content navigation, command shortcuts).
+   --  Tab focus, content navigation, command shortcuts). Ctrl+F puts the
+   --  keyboard in the search field, which then takes typed text and the
+   --  editing keys; Escape there clears the filter, then leaves the field,
+   --  and Enter or Tab leaves it with the filter kept.
    procedure Key_Pressed
      (Runtime   : in out Runtime_State;
       Key       : Guikit.Input.Key_Code;
@@ -195,5 +198,7 @@ private
       Pointer_X : Integer := -1;
       Pointer_Y : Integer := -1;
       Pointer_Rested : Boolean := False;
+      Filter_Editing : Boolean := False;
+      Filter_Cursor  : Natural := 0;
    end record;
 end Archive.GUI_Runtime;

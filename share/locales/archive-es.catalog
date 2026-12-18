@@ -205,6 +205,7 @@ es.ui.dialog.none = Sin diálogo
 es.ui.dialog.open_archive = Abrir archivo comprimido
 es.ui.toolbar.more = Más
 es.ui.close = Cerrar
+es.ui.filter.placeholder = buscar
 es.ui.command_palette.empty = No hay comandos coincidentes
 es.ui.dialog.path_hint = Intro confirma, Esc cancela.
 es.ui.dialog.add_files = Añadir archivos

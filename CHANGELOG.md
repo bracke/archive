@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The toolbar ends in a search field. Click it or press Ctrl+F and type to show only the
+  entries whose names match; Escape clears the filter, and a second Escape leaves the field.
+
 - The window is laid out as files' is. The toolbar is one row of picture buttons (back, forward, up, then open,
   new, reload, add, save, extract, verify, preview), each lit under the pointer and named by a tooltip once the
   pointer has rested. The path bar stands beside them, and a click on one of its folders shows that folder. The

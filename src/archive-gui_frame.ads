@@ -98,6 +98,19 @@ package Archive.GUI_Frame is
       Width : Natural)
       return Path_Crumb_Vectors.Vector;
 
+   --  The search field's box, at the toolbar's end after the path bar.
+   --
+   --  @param Shell The shell snapshot.
+   --  @param Width The window's width.
+   --  @param X The box's left edge.
+   --  @param Y The box's top edge.
+   --  @param W The box's width, 0 when the toolbar is hidden or too narrow.
+   --  @param H The box's height.
+   procedure Search_Box
+     (Shell : Archive.UI.Shell_Snapshot;
+      Width : Natural;
+      X, Y, W, H : out Natural);
+
    --  The command of the view switcher's cell at a point of the bottom bar.
    --
    --  @param Shell The shell snapshot.

@@ -205,6 +205,7 @@ yi.ui.dialog.none = קײן דיאַלאָג
 yi.ui.dialog.open_archive = עפֿענען אַרכיוו
 yi.ui.toolbar.more = מער
 yi.ui.close = פֿאַרמאַכן
+yi.ui.filter.placeholder = געפֿינען
 yi.ui.command_palette.empty = קײן פּאַסנדיקע באַפֿעלן
 yi.ui.dialog.path_hint = Enter באַשטעטיקט, Esc שטעלט אָפּ.
 yi.ui.dialog.add_files = צוגעבן טעקעס

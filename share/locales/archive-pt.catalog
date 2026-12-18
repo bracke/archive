@@ -205,6 +205,7 @@ pt.ui.dialog.none = Nenhuma caixa de diálogo
 pt.ui.dialog.open_archive = Abrir arquivo
 pt.ui.toolbar.more = Mais
 pt.ui.close = Fechar
+pt.ui.filter.placeholder = procurar
 pt.ui.command_palette.empty = Nenhum comando corresponde
 pt.ui.dialog.path_hint = Enter confirma, Esc cancela.
 pt.ui.dialog.add_files = Adicionar ficheiros

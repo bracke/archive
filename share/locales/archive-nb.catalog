@@ -205,6 +205,7 @@ nb.ui.dialog.none = Ingen dialog
 nb.ui.dialog.open_archive = Åpne arkiv
 nb.ui.toolbar.more = Mer
 nb.ui.close = Lukk
+nb.ui.filter.placeholder = finn
 nb.ui.command_palette.empty = Ingen samsvarende kommandoer
 nb.ui.dialog.path_hint = Enter bekrefter, Esc avbryter.
 nb.ui.dialog.add_files = Legg til filer

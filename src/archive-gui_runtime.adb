@@ -42,9 +42,18 @@ package body Archive.GUI_Runtime is
       Runtime.Started := True;
    end Initialize;
 
+   --  Whether nothing stands over the window that takes the keyboard first.
+   function Shell_Has_Keyboard (Runtime : Runtime_State) return Boolean is
+     (Archive.Model.Active_Dialog (Runtime.App_Model) = Archive.Model.No_Dialog
+      and then Archive.Model.Active_Overlay (Runtime.App_Model) = Archive.Model.No_Overlay
+      and then not Archive.Model.Toolbar_Overflow_Open (Runtime.App_Model));
+
    function Snapshot (Runtime : Runtime_State) return Archive.UI.Shell_Snapshot is
+      Shell : Archive.UI.Shell_Snapshot := Archive.UI.Build_Shell (Runtime.App_Model, Runtime.Config);
    begin
-      return Archive.UI.Build_Shell (Runtime.App_Model, Runtime.Config);
+      Shell.Filter_Editing := Runtime.Filter_Editing and then Shell_Has_Keyboard (Runtime);
+      Shell.Filter_Cursor := Natural'Min (Runtime.Filter_Cursor, Length (Shell.Filter_Text));
+      return Shell;
    end Snapshot;
 
    function Render_Frame (Runtime : Runtime_State) return Archive.GUI_Frame.Frame is
@@ -130,7 +139,8 @@ package body Archive.GUI_Runtime is
 
    function Editing_Text (Runtime : Runtime_State) return Boolean is
      (Archive.UI.Dialog_Takes_Path (Archive.Model.Active_Dialog (Runtime.App_Model))
-      or else Archive.Model.Active_Overlay (Runtime.App_Model) = Archive.Model.Command_Palette_Overlay);
+      or else Archive.Model.Active_Overlay (Runtime.App_Model) = Archive.Model.Command_Palette_Overlay
+      or else (Runtime.Filter_Editing and then Shell_Has_Keyboard (Runtime)));
 
    procedure Start_Open_Archive
      (Runtime : in out Runtime_State;
@@ -581,6 +591,63 @@ package body Archive.GUI_Runtime is
                null;
          end case;
       end if;
+      if Shell_Has_Keyboard (Runtime) then
+         if Key = Guikit.Input.Key_F and then Modifiers = Control_Only then
+            Runtime.Filter_Editing := True;
+            Runtime.Filter_Cursor := Archive.Model.Filter_Text (Runtime.App_Model)'Length;
+            return;
+         elsif Runtime.Filter_Editing and then (Plain or else Modifiers = Control_Only) then
+            declare
+               Text     : constant String := Archive.Model.Filter_Text (Runtime.App_Model);
+               Cursor   : constant Natural := Natural'Min (Runtime.Filter_Cursor, Text'Length);
+               By_Word  : constant Boolean := not Plain;
+               New_Text : Unbounded_String;
+               Caret    : Natural := Cursor;
+            begin
+               case Key is
+                  when Guikit.Input.Key_Escape =>
+                     if Text /= "" then
+                        Archive.Model.Set_Filter (Runtime.App_Model, "");
+                        Runtime.Filter_Cursor := 0;
+                     else
+                        Runtime.Filter_Editing := False;
+                     end if;
+                     return;
+                  when Guikit.Input.Key_Return | Guikit.Input.Key_Tab =>
+                     Runtime.Filter_Editing := False;
+                     return;
+                  when Guikit.Input.Key_Left =>
+                     Runtime.Filter_Cursor :=
+                       (if By_Word then Guikit.Utf8.Editing.Previous_Word_Boundary (Text, Cursor)
+                        else Guikit.Utf8.Editing.Previous_Boundary (Text, Cursor));
+                     return;
+                  when Guikit.Input.Key_Right =>
+                     Runtime.Filter_Cursor :=
+                       (if By_Word then Guikit.Utf8.Editing.Next_Word_Boundary (Text, Cursor)
+                        else Guikit.Utf8.Editing.Next_Boundary (Text, Cursor));
+                     return;
+                  when Guikit.Input.Key_Home =>
+                     Runtime.Filter_Cursor := 0;
+                     return;
+                  when Guikit.Input.Key_End =>
+                     Runtime.Filter_Cursor := Text'Length;
+                     return;
+                  when Guikit.Input.Key_Backspace | Guikit.Input.Key_Delete =>
+                     Guikit.Utf8.Editing.Delete_At
+                       (Text, Cursor, Backward => Key = Guikit.Input.Key_Backspace, By_Word => By_Word,
+                        New_Text => New_Text, New_Cursor => Caret);
+                     Archive.Model.Set_Filter (Runtime.App_Model, To_String (New_Text));
+                     Runtime.Filter_Cursor := Caret;
+                     return;
+                  when Guikit.Input.Key_Space =>
+                     --  The space itself arrives as typed text.
+                     return;
+                  when others =>
+                     null;
+               end case;
+            end;
+         end if;
+      end if;
       Ignored := Dispatch_Shortcut (Runtime, Key, Modifiers);
    end Key_Pressed;
 
@@ -600,6 +667,14 @@ package body Archive.GUI_Runtime is
       elsif Archive.Model.Active_Overlay (Runtime.App_Model) = Archive.Model.Command_Palette_Overlay then
          Archive.Model.Set_Command_Palette_Filter
            (Runtime.App_Model, Archive.Model.Command_Palette_Filter (Runtime.App_Model) & Text);
+      elsif Runtime.Filter_Editing and then Shell_Has_Keyboard (Runtime) then
+         declare
+            Old    : constant String := Archive.Model.Filter_Text (Runtime.App_Model);
+            Cursor : constant Natural := Natural'Min (Runtime.Filter_Cursor, Old'Length);
+         begin
+            Archive.Model.Set_Filter (Runtime.App_Model, Guikit.Utf8.Editing.Insert_At (Old, Cursor, Text));
+            Runtime.Filter_Cursor := Cursor + Text'Length;
+         end;
       end if;
    end Text_Typed;
 
@@ -693,6 +768,21 @@ package body Archive.GUI_Runtime is
          end;
          return;
       end if;
+
+      --  The search field takes the keyboard when clicked and gives it up
+      --  to a click anywhere else; the filter typed stays.
+      declare
+         Box_X, Box_Y, Box_W, Box_H : Natural;
+      begin
+         Archive.GUI_Frame.Search_Box (Shell, Runtime.Config.Width, Box_X, Box_Y, Box_W, Box_H);
+         Runtime.Filter_Editing :=
+           Box_W > 0 and then X >= Box_X and then X < Box_X + Box_W
+           and then Y >= Box_Y and then Y < Box_Y + Box_H;
+         if Runtime.Filter_Editing then
+            Runtime.Filter_Cursor := Archive.Model.Filter_Text (Runtime.App_Model)'Length;
+            return;
+         end if;
+      end;
 
       --  An entry in the content area.
       if X >= 0 and then Y >= 0 then

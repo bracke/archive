@@ -205,6 +205,7 @@ fr.ui.dialog.none = Aucune boîte de dialogue
 fr.ui.dialog.open_archive = Ouvrir une archive
 fr.ui.toolbar.more = Plus
 fr.ui.close = Fermer
+fr.ui.filter.placeholder = rechercher
 fr.ui.command_palette.empty = Aucune commande correspondante
 fr.ui.dialog.path_hint = Entrée pour confirmer, Échap pour annuler.
 fr.ui.dialog.add_files = Ajouter des fichiers
