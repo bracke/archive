@@ -13301,6 +13301,31 @@ package body Archive_Suite.Core is
                     "preview panel carries bounded preview result");
          end;
 
+         --  A text preview is drawn line by line, wrapped and coloured as the
+         --  source its entry's name says it is, not as one row.
+         declare
+            Shell : Archive.UI.Shell_Snapshot := Archive.UI.Build_Shell (Model, Config);
+            Drawn : Archive.Gui_Frame.Frame;
+
+            function Has (Piece : String; Color : Guikit.Draw.Render_Color) return Boolean is
+              (for some Command of Drawn.Text =>
+                 To_String (Command.Text) = Piece and then Guikit.Draw."=" (Command.Color, Color));
+         begin
+            Shell.Preview_Panel.Result.Text :=
+              To_Unbounded_String ("first line" & ASCII.CR & ASCII.LF & "second line" & ASCII.LF);
+            --  A window wide enough to show the preview beside the content.
+            Shell.Layout.Content_W := 400;
+            Shell.Layout.Preview_X := 400;
+            Shell.Layout.Preview_W := 320;
+            Shell.Layout.Content_Y := 40;
+            Shell.Layout.Content_H := 400;
+            Drawn := Archive.Gui_Frame.Build (Shell);
+            Assert (Has ("first line", Guikit.Draw.Text_Color) and then Has ("second line", Guikit.Draw.Text_Color),
+                    "a text preview's lines are rows of their own, without their line ends");
+            Assert (Has (To_String (Shell.Preview_Panel.State_Text), Guikit.Draw.Muted_Text_Color),
+                    "under the preview's state");
+         end;
+
          Archive.Model.Set_Current_Directory
            (Model, Archive.Archives.Index.Root_Id (Build.Index));
          Archive.Model.Set_Sorting
