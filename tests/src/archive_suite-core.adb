@@ -13360,6 +13360,40 @@ package body Archive_Suite.Core is
             Assert (Archive.Gui_Frame.Preview_Max_Scroll (Shell) = 0, "a text that fits does not scroll");
          end;
 
+         --  A list longer than the window scrolls by whole rows, to its last.
+         declare
+            Shell : Archive.UI.Shell_Snapshot := Archive.UI.Build_Shell (Model, Config);
+            Most  : Natural;
+            Count : Natural;
+         begin
+            Assert (not Shell.Content_Rows.Is_Empty, "the shell lists entries");
+            while Natural (Shell.Content_Rows.Length) < 200 loop
+               Shell.Content_Rows.Append (Shell.Content_Rows.First_Element);
+            end loop;
+            Count := Natural (Shell.Content_Rows.Length);
+            Shell.Layout.Content_W := 400;
+            Shell.Layout.Content_Y := 40;
+            Shell.Layout.Content_H := 400;
+            Most := Archive.Gui_Frame.Content_Max_Scroll (Shell);
+            Assert (Most > 0 and then Most mod Archive.Gui_Frame.Content_Row_Step (Shell) = 0,
+                    "two hundred entries scroll, by whole rows");
+            Assert (Archive.Gui_Frame.Content_Cells (Shell).First_Element.Height > 0
+                    and then Archive.Gui_Frame.Content_Cells (Shell).Last_Element.Height = 0,
+                    "unscrolled, the first entry is laid out and the last is not");
+            Assert (Archive.Gui_Frame.Content_Scroll_Revealing (Shell, Count) = Most,
+                    "showing the last entry scrolls to the end");
+            Shell.Content_Scroll := Most;
+            Assert (Archive.Gui_Frame.Content_Cells (Shell).Last_Element.Height > 0
+                    and then Archive.Gui_Frame.Content_Cells (Shell).First_Element.Height = 0,
+                    "scrolled to the end, the last entry is laid out and the first is not");
+            Assert (Archive.Gui_Frame.Content_Scroll_Revealing (Shell, 1) = 0,
+                    "showing the first entry scrolls back to the start");
+            Assert (Archive.Gui_Frame.Over_Content (Shell, 200, 200)
+                    and then not Archive.Gui_Frame.Over_Content (Shell, 500, 200),
+                    "the wheel scrolls the list over the list only");
+            Assert (Archive.Gui_Frame.Preview_Page_Rows (Shell) = 0, "no text preview: no page of it");
+         end;
+
          --  The wheel over a window that previews nothing changes nothing.
          declare
             Runtime : Archive.GUI_Runtime.Runtime_State;
@@ -13369,6 +13403,12 @@ package body Archive_Suite.Core is
             Before := Archive.GUI_Runtime.Revision (Runtime);
             Archive.GUI_Runtime.Scrolled (Runtime, 900, 300, 3);
             Assert (Archive.GUI_Runtime.Revision (Runtime) = Before, "no preview: the wheel is not a change");
+            Archive.GUI_Runtime.Scrolled (Runtime, 100, 300, 3);
+            Archive.GUI_Runtime.Follow_Focus (Runtime);
+            Archive.GUI_Runtime.Key_Pressed (Runtime, Guikit.Input.Key_Page_Down, Guikit.Input.No_Modifiers);
+            Assert (Archive.GUI_Runtime.Snapshot (Runtime).Content_Scroll = 0
+                    and then Archive.GUI_Runtime.Snapshot (Runtime).Preview_Panel.Scroll = 0,
+                    "an empty window scrolls nowhere");
          end;
 
          Archive.Model.Set_Current_Directory
@@ -14879,6 +14919,100 @@ package body Archive_Suite.Core is
                  "headless gui report accepts startup archive path");
          Assert (Ada.Strings.Fixed.Index (Report, "recent= 1") > 0,
                  "headless gui report exposes recent archive count");
+      end;
+
+      --  A list longer than the window: the wheel scrolls it, and it keeps
+      --  what the keyboard is at in view.
+      declare
+         Entries  : constant := 200;
+         Tar_Path : constant String := Root & "/many.tar";
+         Bytes    : Zlib.Byte_Array (1 .. Entries * 512 + 1024) := [others => 0];
+         Many     : Archive.GUI_Runtime.Runtime_State;
+         Opened   : Boolean := False;
+
+         procedure Put (At_Byte : Natural; Text : String) is
+         begin
+            for Offset in 0 .. Text'Length - 1 loop
+               Bytes (At_Byte + 1 + Offset) := Character'Pos (Text (Text'First + Offset));
+            end loop;
+         end Put;
+
+         function Scroll return Natural is (Archive.GUI_Runtime.Snapshot (Many).Content_Scroll);
+      begin
+         --  A tar of empty files: a header block each, then two empty blocks.
+         for Number in 1 .. Entries loop
+            declare
+               Base  : constant Natural := (Number - 1) * 512;
+               Image : constant String := Natural'Image (1000 + Number);
+               Sum   : Natural := 0;
+               Octal : String (1 .. 6) := "000000";
+            begin
+               Put (Base, "file-" & Image (Image'First + 2 .. Image'Last) & ".txt");
+               Put (Base + 100, "0000644");
+               Put (Base + 108, "0000000");
+               Put (Base + 116, "0000000");
+               Put (Base + 124, "00000000000");
+               Put (Base + 136, "00000000000");
+               Put (Base + 148, "        ");
+               Put (Base + 156, "0");
+               Put (Base + 257, "ustar");
+               Put (Base + 263, "00");
+               for Index in Base + 1 .. Base + 512 loop
+                  Sum := Sum + Natural (Bytes (Index));
+               end loop;
+               for Digit in reverse Octal'Range loop
+                  Octal (Digit) := Character'Val (Character'Pos ('0') + Sum mod 8);
+                  Sum := Sum / 8;
+               end loop;
+               Put (Base + 148, Octal);
+               Bytes (Base + 155) := 0;
+            end;
+         end loop;
+         Write_Bytes (Tar_Path, Bytes);
+
+         Archive.GUI_Runtime.Initialize (Many, Locale => "en", Width => 1024, Height => 720);
+         Archive.GUI_Runtime.Start_Open_Archive (Many, Tar_Path);
+         for Attempt in 1 .. 3_000 loop
+            declare
+               Ignored : constant Archive.Operations.Opening.Drain_Result :=
+                 Archive.GUI_Runtime.Drain_Operations (Many);
+            begin
+               Opened := Natural (Archive.GUI_Runtime.Snapshot (Many).Content_Rows.Length) = Entries;
+            end;
+            exit when Opened;
+            delay 0.01;
+         end loop;
+         Assert (Opened, "the archive of two hundred files lists them all");
+         Archive.GUI_Runtime.Follow_Focus (Many);
+         declare
+            Shell : constant Archive.UI.Shell_Snapshot := Archive.GUI_Runtime.Snapshot (Many);
+            Most  : constant Natural := Archive.GUI_Frame.Content_Max_Scroll (Shell);
+            Step  : constant Positive := Archive.GUI_Frame.Content_Row_Step (Shell);
+            X     : constant Natural := Shell.Layout.Content_W / 2;
+            Y     : constant Natural := Shell.Layout.Content_Y + Shell.Layout.Content_H / 2;
+            Seen  : Archive.Types.Generation_Id;
+         begin
+            Assert (Most > 0, "they do not fit the window");
+            Assert (Scroll = 0, "the list starts at its top");
+            Seen := Archive.GUI_Runtime.Revision (Many);
+            Archive.GUI_Runtime.Scrolled (Many, X, Y, 3);
+            Assert (Scroll > 0 and then Scroll mod Step = 0, "the wheel scrolls the list by whole rows");
+            Assert (Archive.GUI_Runtime.Revision (Many) /= Seen, "which a frame is drawn for");
+            Archive.GUI_Runtime.Follow_Focus (Many);
+            Assert (Scroll > 0, "the wheel's scroll stays, though the focused entry is out of view");
+            Archive.GUI_Runtime.Scrolled (Many, X, Y, -300);
+            Assert (Scroll = 0, "the wheel stops at the top");
+            Archive.GUI_Runtime.Scrolled (Many, X, Y, 30_000);
+            Assert (Scroll = Most, "and at the end");
+            Archive.GUI_Runtime.Key_Pressed (Many, Guikit.Input.Key_Home, Guikit.Input.No_Modifiers);
+            Archive.GUI_Runtime.Follow_Focus (Many);
+            Assert (Scroll = 0, "Home, at the end, brings the first entry back into view");
+            Archive.GUI_Runtime.Key_Pressed (Many, Guikit.Input.Key_End, Guikit.Input.No_Modifiers);
+            Archive.GUI_Runtime.Follow_Focus (Many);
+            Assert (Scroll = Most, "End scrolls to the last entry");
+            Assert (Archive.GUI_Frame.Content_Cells (Archive.GUI_Runtime.Snapshot (Many)).Last_Element.Height > 0,
+                    "which is laid out");
+         end;
       end;
    end Test_GUI_Runtime;
 

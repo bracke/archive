@@ -457,6 +457,8 @@ package body Archive.Application.Windows is
                   Event.Y, Event.Rows);
          end case;
       end loop;
+      --  The list keeps what the keyboard is at in view, whatever moved it.
+      Archive.GUI_Runtime.Follow_Focus (Runtime);
       --  A copy the model made is the system clipboard's too.
       if Archive.GUI_Runtime.Copy_Count (Runtime) /= Handle.Copies_Seen then
          Handle.Copies_Seen := Archive.GUI_Runtime.Copy_Count (Runtime);

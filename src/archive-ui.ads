@@ -325,6 +325,8 @@ package Archive.UI is
       Breadcrumb           : Archive.View_Snapshots.Breadcrumbs.Breadcrumb_Snapshot;
       Content_Projection   : Archive.View_Snapshots.Projection_Result;
       Content_Rows         : Content_Row_Vectors.Vector;
+      Content_Scroll       : Natural := 0;
+      --  How far the content list is scrolled, in pixels: whole rows.
       Command_Palette      : Archive.View_Snapshots.Command_Palette.Palette_Snapshot;
       Archive_Properties   : Archive.View_Snapshots.Archive_Properties.Archive_Property_Snapshot;
       Entry_Properties     : Archive.View_Snapshots.Entry_Properties.Entry_Property_Snapshot;

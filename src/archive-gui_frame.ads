@@ -42,6 +42,45 @@ package Archive.GUI_Frame is
    --  @return True over a text preview.
    function Over_Preview (Shell : Archive.UI.Shell_Snapshot; X, Y : Integer) return Boolean;
 
+   --  How many rows of a text preview the panel shows at once: a page.
+   --
+   --  @param Shell The shell shown.
+   --  @return Rows; 0 when no text is shown.
+   function Preview_Page_Rows (Shell : Archive.UI.Shell_Snapshot) return Natural;
+
+   --  Whether a window position is over the content list: where the wheel
+   --  scrolls it.
+   --
+   --  @param Shell The shell shown.
+   --  @param X The position's column.
+   --  @param Y The position's row.
+   --  @return True over the content region.
+   function Over_Content (Shell : Archive.UI.Shell_Snapshot; X, Y : Integer) return Boolean;
+
+   --  How far apart the content list's rows are: it scrolls by whole rows.
+   --
+   --  @param Shell The shell shown.
+   --  @return The row step in pixels.
+   function Content_Row_Step (Shell : Archive.UI.Shell_Snapshot) return Positive;
+
+   --  How far the content list scrolls: until its last row is the last in
+   --  view.
+   --
+   --  @param Shell The shell shown.
+   --  @return The greatest scroll offset in pixels; 0 when all fits.
+   function Content_Max_Scroll (Shell : Archive.UI.Shell_Snapshot) return Natural;
+
+   --  The content list's scroll that shows the entry at Position whole:
+   --  the shell's own when it already is.
+   --
+   --  @param Shell The shell shown.
+   --  @param Position The entry's place among the content rows.
+   --  @return The scroll offset in pixels.
+   function Content_Scroll_Revealing
+     (Shell    : Archive.UI.Shell_Snapshot;
+      Position : Positive)
+      return Natural;
+
    --  How far the preview panel's text scrolls, in wrapped rows: until its
    --  last row is the panel's last.
    --

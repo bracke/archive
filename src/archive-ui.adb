@@ -817,6 +817,7 @@ package body Archive.UI is
          Breadcrumb            => Build_Breadcrumb (Model),
          Content_Projection    => Projection,
          Content_Rows          => Build_Content_Rows (Model, Config, Projection),
+         Content_Scroll        => 0,
          Command_Palette       => Build_Command_Palette (Model, Config),
          Archive_Properties    => Build_Archive_Properties (Model),
          Entry_Properties      => Build_Entry_Properties (Model),

@@ -151,9 +151,19 @@ package Archive.GUI_Runtime is
       Double    : Boolean := False;
       Modifiers : Guikit.Input.Modifier_Set := Guikit.Input.No_Modifiers);
 
+   --  Keep the content list on what the keyboard is at: when the focused
+   --  entry has changed since the last call, scroll just far enough to show
+   --  it whole; when the directory has, start from its top. A list the wheel
+   --  moved away from its focused entry stays where the wheel put it. The
+   --  window calls this after input and each time round its loop.
+   --
+   --  @param Runtime The window's runtime.
+   procedure Follow_Focus (Runtime : in out Runtime_State);
+
    --  The wheel turned at a window position: over the preview panel's text
-   --  it scrolls the text, as far as its ends; anywhere else, or under a
-   --  dialog, menu or overlay, it does nothing.
+   --  it scrolls the text, over the content list the list, each as far as
+   --  its ends; anywhere else, or under a dialog, menu or overlay, it does
+   --  nothing.
    --
    --  @param Runtime The window's runtime.
    --  @param X The pointer's column.
@@ -218,6 +228,12 @@ private
       Preview_Scroll_Generation : Archive.Types.Generation_Id := Archive.Types.No_Generation;
       --  How far the text preview is scrolled, and the preview it was
       --  scrolled in: another one starts at its top.
+      Content_Scroll : Natural := 0;
+      --  How far the content list is scrolled, in pixels.
+      Followed_Revision  : Archive.Types.Generation_Id := Archive.Types.No_Generation;
+      Followed_Entry     : Archive.Types.Entry_Id := Archive.Types.No_Entry;
+      Followed_Directory : Archive.Types.Entry_Id := Archive.Types.No_Entry;
+      --  The model, focused entry and directory the list last followed.
       View_Changes   : Archive.Types.Generation_Id := 0;
       --  Changes a frame shows that are not the model's, counted so the
       --  revision tells them too.

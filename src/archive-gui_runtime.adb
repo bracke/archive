@@ -55,6 +55,8 @@ package body Archive.GUI_Runtime is
    begin
       Shell.Filter_Editing := Runtime.Filter_Editing and then Shell_Has_Keyboard (Runtime);
       Shell.Filter_Cursor := Natural'Min (Runtime.Filter_Cursor, Length (Shell.Filter_Text));
+      --  A list shorter than it was is not scrolled past its end.
+      Shell.Content_Scroll := Natural'Min (Runtime.Content_Scroll, Archive.GUI_Frame.Content_Max_Scroll (Shell));
       --  A preview other than the one scrolled starts at its top.
       if Shell.Preview_Panel.Entry_Id = Runtime.Preview_Scroll_Entry
         and then Shell.Preview_Panel.Generation = Runtime.Preview_Scroll_Generation
@@ -63,6 +65,88 @@ package body Archive.GUI_Runtime is
       end if;
       return Shell;
    end Snapshot;
+
+   procedure Follow_Focus (Runtime : in out Runtime_State) is
+      Revision : constant Archive.Types.Generation_Id := Archive.Model.Revision (Runtime.App_Model);
+   begin
+      if Revision = Runtime.Followed_Revision then
+         return;
+      end if;
+      Runtime.Followed_Revision := Revision;
+      declare
+         Focused   : constant Archive.Types.Entry_Id := Archive.Model.Focused_Entry (Runtime.App_Model);
+         Directory : constant Archive.Types.Entry_Id := Archive.Model.Current_Directory (Runtime.App_Model);
+         Before    : constant Natural := Runtime.Content_Scroll;
+      begin
+         if Focused = Runtime.Followed_Entry and then Directory = Runtime.Followed_Directory then
+            return;
+         end if;
+         if Directory /= Runtime.Followed_Directory then
+            Runtime.Content_Scroll := 0;
+         end if;
+         Runtime.Followed_Entry := Focused;
+         Runtime.Followed_Directory := Directory;
+         declare
+            Shell : constant Archive.UI.Shell_Snapshot := Snapshot (Runtime);
+         begin
+            Runtime.Content_Scroll := Shell.Content_Scroll;
+            for Position in 1 .. Natural (Shell.Content_Rows.Length) loop
+               if Shell.Content_Rows.Element (Position).Focused then
+                  Runtime.Content_Scroll := Archive.GUI_Frame.Content_Scroll_Revealing (Shell, Position);
+                  exit;
+               end if;
+            end loop;
+         end;
+         if Runtime.Content_Scroll /= Before then
+            Runtime.View_Changes := Runtime.View_Changes + 1;
+         end if;
+      end;
+   end Follow_Focus;
+
+   --  Up, Down, Page Up, Page Down, Home and End scroll a text preview that
+   --  has the keyboard and more than it shows. Handled says whether Key did.
+   procedure Preview_Key
+     (Runtime : in out Runtime_State;
+      Key     : Guikit.Input.Key_Code;
+      Handled : out Boolean)
+   is
+      use type Guikit.Input.Key_Code;
+      use type Archive.Model.Focus_Region;
+   begin
+      Handled := False;
+      if Key not in Guikit.Input.Key_Up | Guikit.Input.Key_Down | Guikit.Input.Key_Page_Up
+                    | Guikit.Input.Key_Page_Down | Guikit.Input.Key_Home | Guikit.Input.Key_End
+        or else Runtime.Filter_Editing
+        or else not Shell_Has_Keyboard (Runtime)
+        or else Archive.Model.Current_Focus (Runtime.App_Model) /= Archive.Model.Preview_Focus
+      then
+         return;
+      end if;
+      declare
+         Shell  : constant Archive.UI.Shell_Snapshot := Snapshot (Runtime);
+         Most   : constant Natural := Archive.GUI_Frame.Preview_Max_Scroll (Shell);
+         Page   : constant Natural := Natural'Max (1, Archive.GUI_Frame.Preview_Page_Rows (Shell));
+         Now    : constant Natural := Natural'Min (Shell.Preview_Panel.Scroll, Most);
+         Target : constant Natural :=
+           (if Key = Guikit.Input.Key_Up then (if Now > 0 then Now - 1 else 0)
+            elsif Key = Guikit.Input.Key_Down then Natural'Min (Now + 1, Most)
+            elsif Key = Guikit.Input.Key_Page_Up then (if Now > Page then Now - Page else 0)
+            elsif Key = Guikit.Input.Key_Page_Down then Natural'Min (Now + Page, Most)
+            elsif Key = Guikit.Input.Key_Home then 0
+            else Most);
+      begin
+         if Most = 0 then
+            return;
+         end if;
+         Handled := True;
+         Runtime.Preview_Scroll_Entry := Shell.Preview_Panel.Entry_Id;
+         Runtime.Preview_Scroll_Generation := Shell.Preview_Panel.Generation;
+         Runtime.Preview_Scroll := Target;
+         if Target /= Now then
+            Runtime.View_Changes := Runtime.View_Changes + 1;
+         end if;
+      end;
+   end Preview_Key;
 
    procedure Scrolled
      (Runtime : in out Runtime_State;
@@ -78,7 +162,27 @@ package body Archive.GUI_Runtime is
          Now    : constant Natural := Shell.Preview_Panel.Scroll;
          Target : Natural;
       begin
-         if not Archive.GUI_Frame.Over_Preview (Shell, X, Y) then
+         if Archive.GUI_Frame.Over_Preview (Shell, X, Y) then
+            null;
+         elsif Archive.GUI_Frame.Over_Content (Shell, X, Y) then
+            --  The list moves by whole rows: about as far as the rows of
+            --  text the wheel turned, and a row at least.
+            declare
+               Step  : constant Positive := Archive.GUI_Frame.Content_Row_Step (Shell);
+               Turn  : constant Natural :=
+                 Natural'Max (1, abs Rows * Archive.UI.Default_Line_Height / Step) * Step;
+               Most  : constant Natural := Archive.GUI_Frame.Content_Max_Scroll (Shell);
+               Here  : constant Natural := Shell.Content_Scroll;
+               There : constant Natural :=
+                 (if Rows < 0 then (if Here > Turn then Here - Turn else 0) else Natural'Min (Here + Turn, Most));
+            begin
+               if There /= Here then
+                  Runtime.Content_Scroll := There;
+                  Runtime.View_Changes := Runtime.View_Changes + 1;
+               end if;
+            end;
+            return;
+         else
             return;
          end if;
          Target :=
@@ -542,6 +646,18 @@ package body Archive.GUI_Runtime is
         [Guikit.Input.Control_Key => True, others => False];
       Ignored : Archive.UI.Dispatch_Result;
    begin
+      --  A text preview with the keyboard scrolls by the keys that move.
+      if Plain then
+         declare
+            Handled : Boolean;
+         begin
+            Preview_Key (Runtime, Key, Handled);
+            if Handled then
+               return;
+            end if;
+         end;
+      end if;
+
       if Archive.Model.Toolbar_Overflow_Open (Runtime.App_Model) and then Key = Guikit.Input.Key_Escape then
          Archive.Model.Set_Toolbar_Overflow_Open (Runtime.App_Model, False);
          return;

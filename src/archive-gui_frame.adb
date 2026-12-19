@@ -604,6 +604,37 @@ package body Archive.GUI_Frame is
       end;
    end Draw_Search_Field;
 
+   --  The area the content's cells are laid out in: the content region less
+   --  its margins and the gap above the first row.
+   function Content_Area_W (Shell : Archive.UI.Shell_Snapshot) return Natural is
+     (if Shell.Layout.Content_W > 16 then Shell.Layout.Content_W - 16 else 0);
+
+   function Content_Area_H (Shell : Archive.UI.Shell_Snapshot) return Natural is
+     (if Shell.Layout.Content_H > 8 then Shell.Layout.Content_H - 8 else 0);
+
+   function Over_Content (Shell : Archive.UI.Shell_Snapshot; X, Y : Integer) return Boolean is
+     (X >= 0
+      and then X < Shell.Layout.Content_W
+      and then Y >= Shell.Layout.Content_Y
+      and then Y < Shell.Layout.Content_Y + Shell.Layout.Content_H);
+
+   function Content_Row_Step (Shell : Archive.UI.Shell_Snapshot) return Positive is
+     (Guikit.Item_Grid.Row_Step
+        (Grid_View (Shell.Content_View.Mode), Content_Area_W (Shell), Archive.UI.Default_Line_Height));
+
+   function Content_Max_Scroll (Shell : Archive.UI.Shell_Snapshot) return Natural is
+     (Guikit.Item_Grid.Max_Scroll
+        (Natural (Shell.Content_Rows.Length), Grid_View (Shell.Content_View.Mode),
+         Content_Area_W (Shell), Content_Area_H (Shell), Archive.UI.Default_Line_Height));
+
+   function Content_Scroll_Revealing
+     (Shell    : Archive.UI.Shell_Snapshot;
+      Position : Positive)
+      return Natural is
+     (Guikit.Item_Grid.Scroll_Revealing
+        (Position, Grid_View (Shell.Content_View.Mode), Content_Area_W (Shell), Content_Area_H (Shell),
+         Shell.Content_Scroll, Archive.UI.Default_Line_Height));
+
    function Content_Cells (Shell : Archive.UI.Shell_Snapshot) return Guikit.Item_Grid.Item_Layout_Vectors.Vector is
       Items   : Guikit.Item_Grid.Layout_Item_Vectors.Vector;
       View    : constant Guikit.Item_Grid.View_Kind := Grid_View (Shell.Content_View.Mode);
@@ -630,7 +661,7 @@ package body Archive.GUI_Frame is
          Content_W     => (if Shell.Layout.Content_W > 16 then Shell.Layout.Content_W - 16 else 0),
          Content_H     => Content_H,
          Columns       => Detail_Columns (16, (if Shell.Layout.Content_W > 32 then Shell.Layout.Content_W - 32 else 0)),
-         Scroll_Pixels => 0,
+         Scroll_Pixels => Shell.Content_Scroll,
          Line_Height   => Archive.UI.Default_Line_Height);
    end Content_Cells;
 
@@ -696,6 +727,30 @@ package body Archive.GUI_Frame is
             end;
          end if;
       end loop;
+
+      --  More rows than fit: a thumb at the side says where in them this is.
+      declare
+         Most  : constant Natural := Content_Max_Scroll (Shell);
+         Track : constant Natural := Content_Area_H (Shell);
+         Thumb : constant Guikit.Layout.Scrollbar_Thumb :=
+           Guikit.Layout.Calculate_Scrollbar_Thumb
+             (Track_Length    => Track,
+              Visible_Amount  => Track,
+              Total_Amount    => Track + Most,
+              Scroll_Position => Natural'Min (Shell.Content_Scroll, Most),
+              Max_Scroll      => Most,
+              Min_Length      => Archive.UI.Default_Line_Height);
+      begin
+         if Most > 0 and then Thumb.Length > 0 and then Shell.Layout.Content_W > 6 then
+            Result.Rectangles.Append
+              (Guikit.Draw.Rectangle_Command'
+                 (X      => Shell.Layout.Content_W - 6,
+                  Y      => Shell.Layout.Content_Y + 8 + Thumb.Offset,
+                  Width  => 4,
+                  Height => Natural'Min (Thumb.Length, H - Natural'Min (H, Shell.Layout.Content_Y + 8 + Thumb.Offset)),
+                  Color  => Guikit.Draw.Accent_Gray_Color));
+         end if;
+      end;
    end Draw_Content;
 
    function Command_Palette_For (Shell : Archive.UI.Shell_Snapshot) return Guikit.Command_Palette.Palette is
@@ -978,6 +1033,11 @@ package body Archive.GUI_Frame is
       end if;
       return Lines;
    end Preview_Lines;
+
+   function Preview_Page_Rows (Shell : Archive.UI.Shell_Snapshot) return Natural is
+     (if Shows_Text_Preview (Shell)
+      then Guikit.Text_Preview.Rows_Shown (Preview_Text_Box (Shell).H, Archive.UI.Default_Line_Height)
+      else 0);
 
    function Over_Preview (Shell : Archive.UI.Shell_Snapshot; X, Y : Integer) return Boolean is
      (Shows_Text_Preview (Shell)
