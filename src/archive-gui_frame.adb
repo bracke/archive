@@ -654,7 +654,9 @@ package body Archive.GUI_Frame is
                Guikit.Item_Grid.Draw_Item_Background
                  (Result.Rectangles, Shell.Layout.Content_W, H, Cell, Background,
                   Guikit.Draw.Selection_Color, Guikit.Draw.Hovered_Item_Color,
-                  Guikit.Draw.Selected_Item_Color, Guikit.Draw.Pane_Color);
+                  Guikit.Draw.Selected_Item_Color, Guikit.Draw.Pane_Color,
+                  --  A row of the details list has the stripe; an icon's block has not.
+                  Selection_Stripe => View = Guikit.Item_Grid.Details);
                if Cell.Icon_Size > 0 then
                   --  The icon of its kind, as files draws one: a folder, or
                   --  a page with the sign its name's extension gives it.
