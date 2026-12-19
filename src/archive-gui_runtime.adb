@@ -13,6 +13,8 @@ with Archive.Settings;
 
 package body Archive.GUI_Runtime is
    use Ada.Strings.Unbounded;
+   use type Archive.Types.Entry_Id;
+   use type Archive.Types.Generation_Id;
    use type Archive.Commands.Command_Id;
    use type Archive.Model.Dialog_Kind;
    use type Archive.Model.Overlay_Kind;
@@ -53,8 +55,45 @@ package body Archive.GUI_Runtime is
    begin
       Shell.Filter_Editing := Runtime.Filter_Editing and then Shell_Has_Keyboard (Runtime);
       Shell.Filter_Cursor := Natural'Min (Runtime.Filter_Cursor, Length (Shell.Filter_Text));
+      --  A preview other than the one scrolled starts at its top.
+      if Shell.Preview_Panel.Entry_Id = Runtime.Preview_Scroll_Entry
+        and then Shell.Preview_Panel.Generation = Runtime.Preview_Scroll_Generation
+      then
+         Shell.Preview_Panel.Scroll := Runtime.Preview_Scroll;
+      end if;
       return Shell;
    end Snapshot;
+
+   procedure Scrolled
+     (Runtime : in out Runtime_State;
+      X, Y    : Integer;
+      Rows    : Integer)
+   is
+   begin
+      if Rows = 0 or else not Shell_Has_Keyboard (Runtime) then
+         return;
+      end if;
+      declare
+         Shell  : constant Archive.UI.Shell_Snapshot := Snapshot (Runtime);
+         Now    : constant Natural := Shell.Preview_Panel.Scroll;
+         Target : Natural;
+      begin
+         if not Archive.GUI_Frame.Over_Preview (Shell, X, Y) then
+            return;
+         end if;
+         Target :=
+           (if Rows < 0 then (if Now > -Rows then Now + Rows else 0)
+            else Natural'Min (Now + Rows, Archive.GUI_Frame.Preview_Max_Scroll (Shell)));
+         Runtime.Preview_Scroll_Entry := Shell.Preview_Panel.Entry_Id;
+         Runtime.Preview_Scroll_Generation := Shell.Preview_Panel.Generation;
+         if Target /= Now then
+            Runtime.Preview_Scroll := Target;
+            Runtime.View_Changes := Runtime.View_Changes + 1;
+         else
+            Runtime.Preview_Scroll := Now;
+         end if;
+      end;
+   end Scrolled;
 
    function Render_Frame (Runtime : Runtime_State) return Archive.GUI_Frame.Frame is
       Shell : Archive.UI.Shell_Snapshot := Snapshot (Runtime);
@@ -129,7 +168,8 @@ package body Archive.GUI_Runtime is
 
    function Revision (Runtime : Runtime_State) return Archive.Types.Generation_Id is
    begin
-      return Archive.Model.Revision (Runtime.App_Model);
+      --  Both only grow, so their sum changes when either does.
+      return Archive.Model.Revision (Runtime.App_Model) + Runtime.View_Changes;
    end Revision;
 
    function Copy_Count (Runtime : Runtime_State) return Natural is (Archive.Model.Copy_Count (Runtime.App_Model));

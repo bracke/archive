@@ -164,6 +164,8 @@ package Archive.UI is
       State_Text       : Archive.Types.UString;
       Bytes_Text       : Archive.Types.UString;
       Truncated_Text   : Archive.Types.UString;
+      Scroll           : Natural := 0;
+      --  Rows of a text preview above the first one shown.
    end record;
 
    type Navigation_Snapshot is record

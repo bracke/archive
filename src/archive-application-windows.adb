@@ -131,7 +131,7 @@ package body Archive.Application.Windows is
 
    --  Window input in arrival order: the callbacks only queue it, and the
    --  render loop hands each event to the runtime between frames.
-   type Input_Kind is (Key_Input, Text_Input, Click_Input);
+   type Input_Kind is (Key_Input, Text_Input, Click_Input, Scroll_Input);
 
    type Input_Event is record
       Kind      : Input_Kind := Text_Input;
@@ -140,6 +140,8 @@ package body Archive.Application.Windows is
       Text      : Unbounded_String;
       X, Y      : Integer := 0;
       Double    : Boolean := False;
+      Rows      : Integer := 0;
+      --  A turn of the wheel, in rows: positive towards the end.
    end record;
 
    package Input_Event_Vectors is new Ada.Containers.Vectors
@@ -171,6 +173,8 @@ package body Archive.Application.Windows is
       Press_Y     : Integer := 0;
       Mouse_Inside : Boolean := False;
       --  Whether the pointer is over the window.
+      Wheel_Rest  : Long_Float := 0.0;
+      --  The part of a row a touchpad's fine scrolling has not yet made up.
       Rest_X      : Integer := 0;
       Rest_Y      : Integer := 0;
       Moved_At    : Glfw.Seconds := 0.0;
@@ -206,6 +210,9 @@ package body Archive.Application.Windows is
    overriding procedure Mouse_Entered
      (Object : not null access Desktop_Window;
       Action : Glfw.Input.Mouse.Enter_Action);
+   overriding procedure Mouse_Scrolled
+     (Object : not null access Desktop_Window;
+      X, Y   : Glfw.Input.Mouse.Scroll_Offset);
    --  Draw the window when the window system asks for it. A resize by
    --  dragging runs inside the wait for events on Windows and macOS, so the
    --  loop draws nothing until the drag ends and the system stretches the
@@ -335,6 +342,27 @@ package body Archive.Application.Windows is
       end if;
    end Mouse_Button_Changed;
 
+   --  A notch of the wheel is this many rows, as in files.
+   Wheel_Rows : constant := 3.0;
+
+   overriding procedure Mouse_Scrolled
+     (Object : not null access Desktop_Window;
+      X, Y   : Glfw.Input.Mouse.Scroll_Offset)
+   is
+      pragma Unreferenced (X);
+      Whole : Integer;
+   begin
+      --  Turning the wheel away from the user moves towards the start.
+      Object.Wheel_Rest := Object.Wheel_Rest - Long_Float (Y) * Wheel_Rows;
+      Whole := Integer (Long_Float'Truncation (Object.Wheel_Rest));
+      if Whole /= 0 then
+         Object.Wheel_Rest := Object.Wheel_Rest - Long_Float (Whole);
+         Object.Pending.Append
+           (Input_Event'
+              (Kind => Scroll_Input, X => Object.Mouse_X, Y => Object.Mouse_Y, Rows => Whole, others => <>));
+      end if;
+   end Mouse_Scrolled;
+
    overriding procedure Mouse_Position_Changed
      (Object : not null access Desktop_Window;
       X      : Glfw.Input.Mouse.Coordinate;
@@ -421,6 +449,12 @@ package body Archive.Application.Windows is
                   (if Mirrored and then Event.X in 0 .. Integer (Width)
                    then Guikit.Mirroring.Mirror_X (Event.X, Natural (Width)) else Event.X),
                   Event.Y, Event.Double, Event.Modifiers);
+            when Scroll_Input =>
+               Archive.GUI_Runtime.Scrolled
+                 (Runtime,
+                  (if Mirrored and then Event.X in 0 .. Integer (Width)
+                   then Guikit.Mirroring.Mirror_X (Event.X, Natural (Width)) else Event.X),
+                  Event.Y, Event.Rows);
          end case;
       end loop;
       --  A copy the model made is the system clipboard's too.
@@ -910,6 +944,7 @@ package body Archive.Application.Windows is
       Glfw.Windows.Enable_Callback (As_Window (Handle), Glfw.Windows.Callbacks.Mouse_Button);
       Glfw.Windows.Enable_Callback (As_Window (Handle), Glfw.Windows.Callbacks.Mouse_Position);
       Glfw.Windows.Enable_Callback (As_Window (Handle), Glfw.Windows.Callbacks.Mouse_Enter);
+      Glfw.Windows.Enable_Callback (As_Window (Handle), Glfw.Windows.Callbacks.Mouse_Scroll);
       Glfw.Windows.Enable_Callback (As_Window (Handle), Glfw.Windows.Callbacks.Refresh);
       Archive.GUI_Runtime.Initialize (Runtime, Width => 1024, Height => 768);
       if Initial_Path /= "" then

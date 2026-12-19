@@ -151,6 +151,19 @@ package Archive.GUI_Runtime is
       Double    : Boolean := False;
       Modifiers : Guikit.Input.Modifier_Set := Guikit.Input.No_Modifiers);
 
+   --  The wheel turned at a window position: over the preview panel's text
+   --  it scrolls the text, as far as its ends; anywhere else, or under a
+   --  dialog, menu or overlay, it does nothing.
+   --
+   --  @param Runtime The window's runtime.
+   --  @param X The pointer's column.
+   --  @param Y The pointer's row.
+   --  @param Rows Rows to scroll by: positive towards the text's end.
+   procedure Scrolled
+     (Runtime : in out Runtime_State;
+      X, Y    : Integer;
+      Rows    : Integer);
+
    --  Tell the runtime where the pointer is, so a frame lights what is under
    --  it and, once it has rested, names it in a tooltip.
    --
@@ -200,5 +213,13 @@ private
       Pointer_Rested : Boolean := False;
       Filter_Editing : Boolean := False;
       Filter_Cursor  : Natural := 0;
+      Preview_Scroll : Natural := 0;
+      Preview_Scroll_Entry      : Archive.Types.Entry_Id := Archive.Types.No_Entry;
+      Preview_Scroll_Generation : Archive.Types.Generation_Id := Archive.Types.No_Generation;
+      --  How far the text preview is scrolled, and the preview it was
+      --  scrolled in: another one starts at its top.
+      View_Changes   : Archive.Types.Generation_Id := 0;
+      --  Changes a frame shows that are not the model's, counted so the
+      --  revision tells them too.
    end record;
 end Archive.GUI_Runtime;

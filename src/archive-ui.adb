@@ -587,7 +587,8 @@ package body Archive.UI is
          Bytes_Text      => To_Unbounded_String
            (Archive.Display_Text.Size_Text (Long_Long_Integer (Result.Bytes_Used))),
          Truncated_Text  => To_Unbounded_String
-           ((if Result.Truncated then Locale_Text (Config, "ui.preview.truncated") else "")));
+           ((if Result.Truncated then Locale_Text (Config, "ui.preview.truncated") else "")),
+         Scroll          => 0);
    end Build_Preview_Panel;
 
    function Build_Navigation

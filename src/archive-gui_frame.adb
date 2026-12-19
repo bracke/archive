@@ -936,6 +936,75 @@ package body Archive.GUI_Frame is
       Append_Panel_Output (Result, Rects, Text, Nodes);
    end Draw_Settings_Overlay;
 
+   package Line_Vectors is new Ada.Containers.Indefinite_Vectors (Positive, String);
+
+   --  Where a text preview's rows are drawn: the panel under its state line.
+   type Preview_Box is record
+      X, Y, W, H : Natural := 0;
+   end record;
+
+   function Shows_Text_Preview (Shell : Archive.UI.Shell_Snapshot) return Boolean is
+     (Shell.Layout.Preview_W > 0
+      and then Archive.Preview."=" (Shell.Preview_Panel.Result.Kind, Archive.Preview.Text_Preview)
+      and then Length (Shell.Preview_Panel.Result.Text) > 0);
+
+   function Preview_Text_Box (Shell : Archive.UI.Shell_Snapshot) return Preview_Box is
+      Line_H : constant Positive := Archive.UI.Default_Line_Height;
+      Used   : constant Natural := 44 + Line_H + 4;
+   begin
+      return
+        (X => Shell.Layout.Preview_X + 20,
+         Y => Shell.Layout.Content_Y + 36 + Line_H + 4,
+         W => (if Shell.Layout.Preview_W > 32 then Shell.Layout.Preview_W - 32 else 0),
+         H => (if Shell.Layout.Content_H > Used then Shell.Layout.Content_H - Used else 0));
+   end Preview_Text_Box;
+
+   --  The preview's text as its lines, without their line ends.
+   function Preview_Lines (Shell : Archive.UI.Shell_Snapshot) return Line_Vectors.Vector is
+      Content : constant String := To_String (Shell.Preview_Panel.Result.Text);
+      Lines   : Line_Vectors.Vector;
+      From    : Positive := Content'First;
+   begin
+      for Index in Content'Range loop
+         if Content (Index) = ASCII.LF then
+            Lines.Append
+              (Content (From .. (if Index > From and then Content (Index - 1) = ASCII.CR then Index - 2
+                                 else Index - 1)));
+            From := Index + 1;
+         end if;
+      end loop;
+      if From <= Content'Last then
+         Lines.Append (Content (From .. Content'Last));
+      end if;
+      return Lines;
+   end Preview_Lines;
+
+   function Over_Preview (Shell : Archive.UI.Shell_Snapshot; X, Y : Integer) return Boolean is
+     (Shows_Text_Preview (Shell)
+      and then X >= Shell.Layout.Preview_X
+      and then X < Shell.Layout.Preview_X + Shell.Layout.Preview_W
+      and then Y >= Shell.Layout.Content_Y
+      and then Y < Shell.Layout.Content_Y + Shell.Layout.Content_H);
+
+   function Preview_Max_Scroll (Shell : Archive.UI.Shell_Snapshot) return Natural is
+   begin
+      if not Shows_Text_Preview (Shell) then
+         return 0;
+      end if;
+      declare
+         Lines : constant Line_Vectors.Vector := Preview_Lines (Shell);
+         Box   : constant Preview_Box := Preview_Text_Box (Shell);
+
+         function Line (Index : Positive) return String is (Lines (Index));
+      begin
+         return Guikit.Text_Preview.Max_Scroll
+           (Natural
+              (Guikit.Text_Preview.Wrap
+                 (Natural (Lines.Length), Line'Access, Box.W, Archive.UI.Default_Line_Height).Length),
+            Length (Shell.Preview_Panel.Truncated_Text) > 0, Box.H, Archive.UI.Default_Line_Height);
+      end;
+   end Preview_Max_Scroll;
+
    procedure Draw_Preview_Panel
      (Result : in out Frame;
       Shell  : Archive.UI.Shell_Snapshot;
@@ -962,34 +1031,16 @@ package body Archive.GUI_Frame is
                Accent_Color     => Guikit.Draw.Border_Color,
                Shortcut_Color   => Guikit.Draw.Muted_Text_Color));
       end Add_Row;
-      --  A text entry: its lines wrapped to the panel and coloured as the
-      --  source its name says it is, as files previews one, under the state.
+      --  A text entry: its lines wrapped to the panel, scrolled and coloured
+      --  as the source its name says it is, as files previews one, under the
+      --  state.
       procedure Draw_Text is
-         package Line_Vectors is new Ada.Containers.Indefinite_Vectors (Positive, String);
-         Content : constant String := To_String (Shell.Preview_Panel.Result.Text);
-         Lines   : Line_Vectors.Vector;
-         From    : Positive := Content'First;
-         Name    : Archive.Types.UString;
-         Line_H  : constant Positive := Archive.UI.Default_Line_Height;
-         Box_X   : constant Natural := Shell.Layout.Preview_X + 20;
-         Box_Y   : constant Natural := Shell.Layout.Content_Y + 36 + Line_H + 4;
-         Box_W   : constant Natural := (if Shell.Layout.Preview_W > 32 then Shell.Layout.Preview_W - 32 else 0);
-         Used    : constant Natural := 44 + Line_H + 4;
-         Box_H   : constant Natural := (if Shell.Layout.Content_H > Used then Shell.Layout.Content_H - Used else 0);
+         Lines : constant Line_Vectors.Vector := Preview_Lines (Shell);
+         Box   : constant Preview_Box := Preview_Text_Box (Shell);
+         Name  : Archive.Types.UString;
 
          function Line (Index : Positive) return String is (Lines (Index));
       begin
-         for Index in Content'Range loop
-            if Content (Index) = ASCII.LF then
-               Lines.Append
-                 (Content (From .. (if Index > From and then Content (Index - 1) = ASCII.CR then Index - 2
-                                    else Index - 1)));
-               From := Index + 1;
-            end if;
-         end loop;
-         if From <= Content'Last then
-            Lines.Append (Content (From .. Content'Last));
-         end if;
          --  The entry's name tells its language.
          for Row of Shell.Content_Rows loop
             if Archive.Types."=" (Row.Entry_Id, Shell.Preview_Panel.Entry_Id) then
@@ -997,21 +1048,20 @@ package body Archive.GUI_Frame is
                exit;
             end if;
          end loop;
-         Add_Text (Result.Text, Box_X, Shell.Layout.Content_Y + 36, Box_W, Line_H,
+         Add_Text (Result.Text, Box.X, Shell.Layout.Content_Y + 36, Box.W, Archive.UI.Default_Line_Height,
                    Shell.Preview_Panel.State_Text, Guikit.Draw.Muted_Text_Color);
          Guikit.Text_Preview.Draw
-           (Result.Rectangles, Result.Text, W, H, Box_X, Box_Y, Box_W, Box_H,
+           (Result.Rectangles, Result.Text, W, H, Box.X, Box.Y, Box.W, Box.H,
             Natural (Lines.Length), Line'Access,
             File_Name   => To_String (Name),
+            Scroll      => Shell.Preview_Panel.Scroll,
             Note        => To_String (Shell.Preview_Panel.Truncated_Text),
-            Line_Height => Line_H);
+            Line_Height => Archive.UI.Default_Line_Height);
       end Draw_Text;
    begin
       if Shell.Layout.Preview_W = 0 then
          return;
-      elsif Archive.Preview."=" (Shell.Preview_Panel.Result.Kind, Archive.Preview.Text_Preview)
-        and then Length (Shell.Preview_Panel.Result.Text) > 0
-      then
+      elsif Shows_Text_Preview (Shell) then
          Draw_Text;
          return;
       end if;

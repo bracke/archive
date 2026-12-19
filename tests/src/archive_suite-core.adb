@@ -13326,6 +13326,51 @@ package body Archive_Suite.Core is
                     "under the preview's state");
          end;
 
+         --  A text preview longer than its panel scrolls by rows, to its end.
+         declare
+            Shell : Archive.UI.Shell_Snapshot := Archive.UI.Build_Shell (Model, Config);
+            Long  : Unbounded_String;
+            Drawn : Archive.Gui_Frame.Frame;
+            Most  : Natural;
+
+            function Has (Piece : String) return Boolean is
+              (for some Command of Drawn.Text => To_String (Command.Text) = Piece);
+         begin
+            for Number in 1 .. 60 loop
+               Append (Long, "row" & Number'Image & ASCII.LF);
+            end loop;
+            Shell.Preview_Panel.Result.Text := Long;
+            Shell.Layout.Content_W := 400;
+            Shell.Layout.Preview_X := 400;
+            Shell.Layout.Preview_W := 320;
+            Shell.Layout.Content_Y := 40;
+            Shell.Layout.Content_H := 400;
+            Most := Archive.Gui_Frame.Preview_Max_Scroll (Shell);
+            Assert (Most in 40 .. 59, "sixty rows scroll in a panel of some:" & Most'Image);
+            Assert (Archive.Gui_Frame.Over_Preview (Shell, 500, 200)
+                    and then not Archive.Gui_Frame.Over_Preview (Shell, 200, 200)
+                    and then not Archive.Gui_Frame.Over_Preview (Shell, 500, 20),
+                    "the wheel scrolls the preview over its panel only");
+            Drawn := Archive.Gui_Frame.Build (Shell);
+            Assert (Has ("row 1") and then not Has ("row 60"), "unscrolled, it starts at its first row");
+            Shell.Preview_Panel.Scroll := Most;
+            Drawn := Archive.Gui_Frame.Build (Shell);
+            Assert (Has ("row 60") and then not Has ("row 1"), "scrolled to its end, it shows its last row");
+            Shell.Preview_Panel.Result.Text := To_Unbounded_String ("short");
+            Assert (Archive.Gui_Frame.Preview_Max_Scroll (Shell) = 0, "a text that fits does not scroll");
+         end;
+
+         --  The wheel over a window that previews nothing changes nothing.
+         declare
+            Runtime : Archive.GUI_Runtime.Runtime_State;
+            Before  : Archive.Types.Generation_Id;
+         begin
+            Archive.GUI_Runtime.Initialize (Runtime, Locale => "en", Width => 1024, Height => 720);
+            Before := Archive.GUI_Runtime.Revision (Runtime);
+            Archive.GUI_Runtime.Scrolled (Runtime, 900, 300, 3);
+            Assert (Archive.GUI_Runtime.Revision (Runtime) = Before, "no preview: the wheel is not a change");
+         end;
+
          Archive.Model.Set_Current_Directory
            (Model, Archive.Archives.Index.Root_Id (Build.Index));
          Archive.Model.Set_Sorting

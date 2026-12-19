@@ -33,6 +33,22 @@ package Archive.GUI_Frame is
 
    function Build (Shell : Archive.UI.Shell_Snapshot) return Frame;
 
+   --  Whether a window position is over the preview panel while it shows a
+   --  text entry: where the wheel scrolls the preview.
+   --
+   --  @param Shell The shell shown.
+   --  @param X The position's column.
+   --  @param Y The position's row.
+   --  @return True over a text preview.
+   function Over_Preview (Shell : Archive.UI.Shell_Snapshot; X, Y : Integer) return Boolean;
+
+   --  How far the preview panel's text scrolls, in wrapped rows: until its
+   --  last row is the panel's last.
+   --
+   --  @param Shell The shell shown.
+   --  @return The greatest scroll offset; 0 when all fits or no text is shown.
+   function Preview_Max_Scroll (Shell : Archive.UI.Shell_Snapshot) return Natural;
+
    --  Mirror a frame for a right-to-left interface: every command reflected
    --  across the vertical centre of a frame Width pixels wide
    --  (Guikit.Mirroring.Mirror), text kept in its reading order.
