@@ -1,3 +1,4 @@
+with Guikit.Input.Shortcut_Names;
 with Ada.Strings.Unbounded;
 
 with Archive.Localization;
@@ -53,8 +54,20 @@ package body Archive.View_Snapshots.Command_Surfaces is
          Unavailable_Text => To_Unbounded_String (Unavailable),
          Icon_Name        =>
            To_Unbounded_String (Archive.Commands.To_String (Descriptor.Icon_Name)),
-         Enabled          => Descriptor.Enabled);
+         Enabled          => Descriptor.Enabled,
+         Shortcut         => To_Unbounded_String (Shortcut_Text (Id, Locale)));
    end Row_For;
+
+   function Shortcut_Text (Id : Archive.Commands.Command_Id; Locale : String) return String is
+      Chord : constant Archive.Commands.Shortcut := Archive.Commands.Shortcut_For (Id);
+
+      function Word (Catalogue_Key : String) return String is (Archive.Localization.Text (Catalogue_Key, Locale));
+   begin
+      if not Chord.Present then
+         return "";
+      end if;
+      return Guikit.Input.Shortcut_Names.Display_Text (Chord.Key, Chord.Modifiers, Word'Access);
+   end Shortcut_Text;
 
    function Build_Menus
      (Model  : Archive.Model.Application_Model;

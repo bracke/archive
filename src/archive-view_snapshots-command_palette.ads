@@ -15,6 +15,8 @@ package Archive.View_Snapshots.Command_Palette is
         Archive.Commands.Application_Category;
       Enabled          : Boolean := False;
       Shortcut_Present : Boolean := False;
+      --  The shortcut as shown ("Ctrl+S"); empty for none.
+      Shortcut         : Archive.Types.UString;
    end record;
 
    package Command_Row_Vectors is new Ada.Containers.Vectors

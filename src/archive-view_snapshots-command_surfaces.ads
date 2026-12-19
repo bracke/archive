@@ -11,7 +11,16 @@ package Archive.View_Snapshots.Command_Surfaces is
       Unavailable_Text : Archive.Types.UString;
       Icon_Name        : Archive.Types.UString;
       Enabled          : Boolean := False;
+      --  The command's keyboard shortcut as shown ("Ctrl+S"); empty for none.
+      Shortcut         : Archive.Types.UString;
    end record;
+
+   --  A command's keyboard shortcut as a person reads it, in Locale's words.
+   --
+   --  @param Id The command.
+   --  @param Locale The language to word the modifiers and named keys in.
+   --  @return The shortcut ("Ctrl+S", "F5"), or empty when Id has none.
+   function Shortcut_Text (Id : Archive.Commands.Command_Id; Locale : String) return String;
 
    package Surface_Command_Vectors is new Ada.Containers.Vectors
      (Index_Type   => Positive,

@@ -48,6 +48,8 @@ package Archive.GUI_Frame is
       Command : Archive.Commands.Command_Id := Archive.Commands.No_Command;
       Enabled : Boolean := False;
       Label   : Archive.Types.UString;
+      --  The command's shortcut as shown, for a row of the overflow menu.
+      Shortcut : Archive.Types.UString;
       More    : Boolean := False;
       --  The button that opens the overflow menu, not a command.
       Glyph   : Guikit.Glyph_Icons.Glyph_Kind := Guikit.Glyph_Icons.Menu;

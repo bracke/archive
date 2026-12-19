@@ -14135,6 +14135,23 @@ package body Archive_Suite.Core is
               Archive.GUI_Frame.Toolbar_Overflow_Rows (Archive.GUI_Runtime.Snapshot (Runtime), 480);
          begin
             Assert (not Rows.Is_Empty, "the overflow menu lists the commands that did not fit");
+            --  A row names its command's keyboard shortcut where it has one,
+            --  and is wide enough for the name and the shortcut both.
+            Assert
+              (Archive.View_Snapshots.Command_Surfaces.Shortcut_Text (Archive.Commands.Save_Archive_Command, "en")
+               = "Ctrl+S"
+               and then Archive.View_Snapshots.Command_Surfaces.Shortcut_Text
+                          (Archive.Commands.Save_Archive_Command, "de") = "Strg+S"
+               and then Archive.View_Snapshots.Command_Surfaces.Shortcut_Text
+                          (Archive.Commands.Reload_Archive_Command, "en") = "F5"
+               and then Archive.View_Snapshots.Command_Surfaces.Shortcut_Text
+                          (Archive.Commands.Open_Settings_Command, "en") = "",
+               "a shortcut is worded in the language asked for, and absent where a command has none");
+            for Row of Rows loop
+               Assert
+                 ((Length (Row.Shortcut) > 0) = Archive.Commands.Shortcut_For (Row.Command).Present,
+                  "an overflow row carries its command's shortcut when it has one: " & To_String (Row.Label));
+            end loop;
             Archive.GUI_Runtime.Clicked
               (Runtime, Rows.First_Element.X + 4, Rows.First_Element.Y + Rows.First_Element.Height / 2);
             Assert (not Archive.Model.Toolbar_Overflow_Open (Archive.GUI_Runtime.Model (Runtime)),

@@ -1,3 +1,4 @@
+with Archive.View_Snapshots.Command_Surfaces;
 with Ada.Containers;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;
@@ -61,7 +62,10 @@ package body Archive.View_Snapshots.Command_Palette is
                             (Archive.Commands.To_String (Descriptor.Icon_Name)),
                         Category         => Descriptor.Category,
                         Enabled          => Descriptor.Enabled,
-                        Shortcut_Present => Descriptor.Default_Shortcut.Present));
+                        Shortcut_Present => Descriptor.Default_Shortcut.Present,
+                        Shortcut         =>
+                          To_Unbounded_String
+                            (Archive.View_Snapshots.Command_Surfaces.Shortcut_Text (Id, Locale))));
                else
                   Result.Truncated := True;
                end if;

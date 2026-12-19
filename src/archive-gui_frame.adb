@@ -33,6 +33,10 @@ package body Archive.GUI_Frame is
    Tail_Min_Width : constant Natural := Path_Min_Width + Path_Gap + Search_Width;
    Navigation_Count : constant := 3;
 
+   function Text_Width (Text : Archive.Types.UString) return Natural is
+     (Guikit.Layout.Label_Pixel_Width
+        (To_String (Text), Guikit.Layout.Caret_Advance_Width (Archive.UI.Default_Line_Height)));
+
    function Button_Width (Label : Archive.Types.UString) return Natural is
      (Guikit.Layout.Label_Pixel_Width
         (To_String (Label), Guikit.Layout.Caret_Advance_Width (Archive.UI.Default_Line_Height))
@@ -143,6 +147,7 @@ package body Archive.GUI_Frame is
             Result.Append
               (Toolbar_Button'(X => Button_Left (Shell, Index - 1), Y => Top, Width => Side, Height => Side,
                                Command => Command.Id, Enabled => Command.Enabled, Label => Command.Name,
+                               Shortcut => Command.Shortcut,
                                More => False, Glyph => Glyph_Of (Command.Id)));
          end;
       end loop;
@@ -150,8 +155,8 @@ package body Archive.GUI_Frame is
          Result.Append
            (Toolbar_Button'(X => Button_Left (Shell, Shown), Y => Top, Width => Side, Height => Side,
                             Command => Archive.Commands.No_Command, Enabled => True,
-                            Label => Shell.Toolbar_More_Label, More => True,
-                            Glyph => Guikit.Glyph_Icons.Menu));
+                            Label => Shell.Toolbar_More_Label, Shortcut => Null_Unbounded_String,
+                            More => True, Glyph => Guikit.Glyph_Icons.Menu));
       end if;
       return Result;
    end Toolbar_Buttons;
@@ -309,6 +314,7 @@ package body Archive.GUI_Frame is
         Bar_Commands (Shell);
       Result  : Toolbar_Button_Vectors.Vector;
       Menu_W  : Natural := 0;
+      Keys_W  : Natural := 0;
       Row_H   : constant Natural := Archive.UI.Default_Line_Height + 8;
    begin
       if Buttons.Is_Empty or else not Buttons.Last_Element.More then
@@ -316,7 +322,12 @@ package body Archive.GUI_Frame is
       end if;
       for Index in Shown + 1 .. Natural (Commands.Length) loop
          Menu_W := Natural'Max (Menu_W, Button_Width (Commands.Element (Index).Name));
+         Keys_W := Natural'Max (Keys_W, Text_Width (Commands.Element (Index).Shortcut));
       end loop;
+      --  Room for the widest shortcut after the longest name, two cells clear.
+      if Keys_W > 0 then
+         Menu_W := Menu_W + Keys_W + 2 * Guikit.Layout.Caret_Advance_Width (Archive.UI.Default_Line_Height);
+      end if;
       declare
          More   : constant Toolbar_Button := Buttons.Last_Element;
          --  Under the More button, kept inside the window.
@@ -332,6 +343,7 @@ package body Archive.GUI_Frame is
                Result.Append
                  (Toolbar_Button'(X => Left, Y => Y, Width => Menu_W, Height => Row_H,
                                   Command => Command.Id, Enabled => Command.Enabled, Label => Command.Name,
+                                  Shortcut => Command.Shortcut,
                                   More => False, Glyph => Glyph_Of (Command.Id)));
                Y := Y + Row_H;
             end;
@@ -692,7 +704,7 @@ package body Archive.GUI_Frame is
                Identifier  => Row.Identifier,
                Label       => Row.Name,
                Description => Row.Description,
-               Shortcut    => To_Unbounded_String (""),
+               Shortcut    => Row.Shortcut,
                Enabled     => Row.Enabled,
                Icon        => Guikit.Command_Palette.No_Icon));
       end loop;
@@ -701,7 +713,7 @@ package body Archive.GUI_Frame is
         (Palette,
          (Line_Height    => Archive.UI.Default_Line_Height,
           Show_Icons     => False,
-          Show_Shortcuts => False,
+          Show_Shortcuts => True,
           Overlay        => True,
           Wrap_Selection => True,
           Placeholder    => Shell.Command_Palette_Label,
@@ -1154,10 +1166,23 @@ package body Archive.GUI_Frame is
                   Rows.First_Element.Width, Rows.Last_Element.Y + Rows.Last_Element.Height - Rows.First_Element.Y,
                   Shell.Toolbar_More_Label);
                for Row of Rows loop
-                  Add_Text
-                    (Result.Overlay_Text, Row.X + Toolbar_Button_Padding, Row.Y + 4,
-                     Row.Width - 2 * Toolbar_Button_Padding, Archive.UI.Default_Line_Height, Row.Label,
-                     (if Row.Enabled then Guikit.Draw.Text_Color else Guikit.Draw.Disabled_Text_Color));
+                  declare
+                     Inner_W : constant Natural := Row.Width - 2 * Toolbar_Button_Padding;
+                     Keys_W  : constant Natural := Natural'Min (Text_Width (Row.Shortcut), Inner_W);
+                  begin
+                     Add_Text
+                       (Result.Overlay_Text, Row.X + Toolbar_Button_Padding, Row.Y + 4,
+                        Inner_W - Keys_W, Archive.UI.Default_Line_Height, Row.Label,
+                        (if Row.Enabled then Guikit.Draw.Text_Color else Guikit.Draw.Disabled_Text_Color));
+                     --  The command's shortcut, at the row's far side.
+                     if Keys_W > 0 then
+                        Add_Text
+                          (Result.Overlay_Text, Row.X + Toolbar_Button_Padding + Inner_W - Keys_W, Row.Y + 4,
+                           Keys_W, Archive.UI.Default_Line_Height, Row.Shortcut,
+                           (if Row.Enabled then Guikit.Draw.Muted_Text_Color
+                            else Guikit.Draw.Disabled_Text_Color));
+                     end if;
+                  end;
                   Add_Accessibility
                     (Result.Accessibility, Guikit.Draw.Role_Menu_Item, Row.X, Row.Y, Row.Width, Row.Height,
                      Row.Label, Enabled => Row.Enabled);
