@@ -675,44 +675,16 @@ package body Archive.GUI_Runtime is
          declare
             use type Guikit.Settings_Panel.Change_Kind;
             Panel : Guikit.Settings_Panel.Panel := Archive.GUI_Frame.Settings_Panel_For (Snapshot (Runtime));
-            Ctrl  : constant Boolean := Modifiers (Guikit.Input.Control_Key);
-            Shift : constant Boolean := Modifiers (Guikit.Input.Shift_Key);
-            Handled : Boolean := True;
+            Handled : constant Boolean := Guikit.Settings_Panel.Handle_Key (Panel, Key, Modifiers);
          begin
-            case Key is
-               when Guikit.Input.Key_Up =>
-                  Guikit.Settings_Panel.Move_Focus (Panel, -1);
-               when Guikit.Input.Key_Down =>
-                  Guikit.Settings_Panel.Move_Focus (Panel, 1);
-               when Guikit.Input.Key_Tab =>
-                  if Ctrl then
-                     declare
-                        Count  : constant Natural := Guikit.Settings_Panel.Section_Count (Panel);
-                        Active : constant Natural := Guikit.Settings_Panel.Active_Section (Panel);
-                     begin
-                        if Count > 0 then
-                           Guikit.Settings_Panel.Set_Active_Section
-                             (Panel,
-                              (if Shift then (if Active <= 1 then Count else Active - 1)
-                               else (if Active >= Count then 1 else Active + 1)));
-                        end if;
-                     end;
-                  else
-                     Guikit.Settings_Panel.Move_Focus (Panel, (if Shift then -1 else 1));
-                  end if;
-               when Guikit.Input.Key_Left | Guikit.Input.Key_Right | Guikit.Input.Key_Space =>
-                  Guikit.Settings_Panel.Cycle_Choice (Panel, Forward => Key /= Guikit.Input.Key_Left);
-                  declare
-                     Change : constant Guikit.Settings_Panel.Change := Guikit.Settings_Panel.Take_Change (Panel);
-                  begin
-                     if Change.Kind = Guikit.Settings_Panel.Value_Changed then
-                        Apply_Setting (Runtime, To_String (Change.Key), To_String (Change.Value));
-                     end if;
-                  end;
-               when others =>
-                  Handled := False;
-            end case;
             if Handled then
+               declare
+                  Change : constant Guikit.Settings_Panel.Change := Guikit.Settings_Panel.Take_Change (Panel);
+               begin
+                  if Change.Kind = Guikit.Settings_Panel.Value_Changed then
+                     Apply_Setting (Runtime, To_String (Change.Key), To_String (Change.Value));
+                  end if;
+               end;
                Archive.Model.Set_Settings_Place
                  (Runtime.App_Model,
                   Guikit.Settings_Panel.Active_Section (Panel),
