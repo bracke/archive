@@ -12,6 +12,7 @@ with Guikit.Widgets;
 
 with Archive.Archives.Entries;
 with Archive.Folding;
+with Archive.Fonts;
 with Archive.Model;
 with Archive.Preview;
 with Archive.Settings;
@@ -383,7 +384,8 @@ package body Archive.GUI_Frame is
                Align_End    => False,
                Italic       => False,
                Mirror_Glyph => False,
-               Cut_Columns  => Guikit.Draw.Auto_Cut));
+               Cut_Columns  => Guikit.Draw.Auto_Cut,
+               Clip_Bottom  => 0));
       end if;
    end Add_Text;
 
@@ -591,7 +593,8 @@ package body Archive.GUI_Frame is
                   Align_End    => False,
                   Italic       => False,
                   Mirror_Glyph => False,
-                  Cut_Columns  => View.Cut_Columns));
+                  Cut_Columns  => View.Cut_Columns,
+                  Clip_Bottom  => 0));
          end if;
          if Shell.Filter_Editing then
             Guikit.Widgets.Draw_Caret
@@ -931,6 +934,51 @@ package body Archive.GUI_Frame is
                Display       => <>,
                Help          => To_Unbounded_String ("")));
       end Add_View_Choice;
+
+      --  The font: automatic, or an installed monospaced family (the rows are
+      --  laid out in fixed cells); a chosen font no longer listed stays a
+      --  choice, by its file name. It applies at once, so stepping through
+      --  the fonts shows each.
+      procedure Add_Font_Choice is
+         Values : Guikit.Settings_Panel.UString_Vectors.Vector;
+         Labels : Guikit.Settings_Panel.UString_Vectors.Vector;
+         Listed : Boolean := Length (Shell.Settings.Font_Path) = 0;
+
+         function File_Name (Path : String) return String is
+         begin
+            for Index in reverse Path'Range loop
+               if Path (Index) in '/' | '\' then
+                  return Path (Index + 1 .. Path'Last);
+               end if;
+            end loop;
+            return Path;
+         end File_Name;
+      begin
+         Values.Append (To_Unbounded_String (""));
+         Labels.Append (Shell.Settings.Font_Automatic_Label);
+         for Family of Archive.Fonts.Monospace_Families loop
+            Values.Append (Family.Path);
+            Labels.Append (Family.Name);
+            Listed := Listed or else Family.Path = Shell.Settings.Font_Path;
+         end loop;
+         if not Listed then
+            Values.Append (Shell.Settings.Font_Path);
+            Labels.Append (To_Unbounded_String (File_Name (To_String (Shell.Settings.Font_Path))));
+         end if;
+         Fields.Append
+           (Guikit.Settings_Panel.Field'
+              (Key           => To_Unbounded_String ("font"),
+               Label         => Shell.Settings.Font_Label,
+               Kind          => Guikit.Settings_Panel.Choice,
+               Value         => Shell.Settings.Font_Path,
+               Option_Values => Values,
+               Option_Labels => Labels,
+               Min           => 0,
+               Max           => 0,
+               Enabled       => True,
+               Display       => <>,
+               Help          => To_Unbounded_String ("")));
+      end Add_Font_Choice;
    begin
       Add_Section (Shell.Settings.General_Section_Label);
       Add_View_Choice;
@@ -947,6 +995,7 @@ package body Archive.GUI_Frame is
       Add_Toggle
         ("status_bar_visible", Shell.Settings.Status_Bar_Visible_Label,
          Shell.Settings.Status_Bar_Visible);
+      Add_Font_Choice;
 
       Guikit.Settings_Panel.Set_Configuration
         (Panel,
@@ -955,7 +1004,8 @@ package body Archive.GUI_Frame is
           Status          => Shell.Settings.Status_Text,
           Status_Is_Error => False,
           Switch_Tooltip  => To_Unbounded_String (""),
-          Close_Label     => Shell.Close_Label));
+          Close_Label     => Shell.Close_Label,
+          Bare            => False));
       Guikit.Settings_Panel.Set_Fields (Panel, Fields);
       --  Back to where the keyboard left the panel: its section, then its
       --  focused field.
@@ -1395,7 +1445,8 @@ package body Archive.GUI_Frame is
                         Align_End    => False,
                         Italic       => False,
                         Mirror_Glyph => False,
-                        Cut_Columns  => View.Cut_Columns));
+                        Cut_Columns  => View.Cut_Columns,
+                        Clip_Bottom  => 0));
                end if;
                Guikit.Widgets.Draw_Caret
                  (Result.Overlay_Rectangles, W, H, Field_X + 6 + View.Caret_X, Field_Y + 4, 2, Line_H,

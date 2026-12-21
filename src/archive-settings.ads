@@ -43,6 +43,9 @@ package Archive.Settings is
       Window_Maximized       : Boolean := False;
       Toolbar_Visible        : Boolean := True;
       Status_Bar_Visible     : Boolean := True;
+      --  The font text is drawn with, a file (perhaps File#N, a face of a
+      --  collection); empty for the one archive finds itself.
+      Font_Path              : UString;
    end record;
 
    type Settings_Parse_Result is record

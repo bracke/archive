@@ -1,5 +1,6 @@
 with Ada.Directories;
 with Ada.Environment_Variables;
+with Ada.Strings.Unbounded;
 
 package body Archive.Fonts is
 
@@ -91,5 +92,71 @@ package body Archive.Fonts is
 
       return Result;
    end Fallbacks;
+
+   protected Chosen is
+      procedure Look_Up (Path : String; Usable : out Boolean; Known : out Boolean);
+      procedure Keep (Path : String; Usable : Boolean);
+      procedure Families (List : out Guikit.Fonts.Font_Family_Vectors.Vector; Known : out Boolean);
+      procedure Keep_Families (List : Guikit.Fonts.Font_Family_Vectors.Vector);
+   private
+      Last         : Ada.Strings.Unbounded.Unbounded_String;
+      Last_Usable  : Boolean := False;
+      Has_Last     : Boolean := False;
+      Listed       : Guikit.Fonts.Font_Family_Vectors.Vector;
+      Listed_Known : Boolean := False;
+   end Chosen;
+
+   protected body Chosen is
+      procedure Look_Up (Path : String; Usable : out Boolean; Known : out Boolean) is
+      begin
+         Known := Has_Last and then Ada.Strings.Unbounded.To_String (Last) = Path;
+         Usable := Known and then Last_Usable;
+      end Look_Up;
+
+      procedure Keep (Path : String; Usable : Boolean) is
+      begin
+         Last := Ada.Strings.Unbounded.To_Unbounded_String (Path);
+         Last_Usable := Usable;
+         Has_Last := True;
+      end Keep;
+
+      procedure Families (List : out Guikit.Fonts.Font_Family_Vectors.Vector; Known : out Boolean) is
+      begin
+         List := Listed;
+         Known := Listed_Known;
+      end Families;
+
+      procedure Keep_Families (List : Guikit.Fonts.Font_Family_Vectors.Vector) is
+      begin
+         Listed := List;
+         Listed_Known := True;
+      end Keep_Families;
+   end Chosen;
+
+   function Primary_For (Chosen_Path : String) return String is
+      Usable, Known : Boolean;
+   begin
+      if Chosen_Path = "" then
+         return Primary;
+      end if;
+      Chosen.Look_Up (Chosen_Path, Usable, Known);
+      if not Known then
+         Usable := Guikit.Fonts.Is_Loadable_Font (Chosen_Path);
+         Chosen.Keep (Chosen_Path, Usable);
+      end if;
+      return (if Usable then Chosen_Path else Primary);
+   end Primary_For;
+
+   function Monospace_Families return Guikit.Fonts.Font_Family_Vectors.Vector is
+      List  : Guikit.Fonts.Font_Family_Vectors.Vector;
+      Known : Boolean;
+   begin
+      Chosen.Families (List, Known);
+      if not Known then
+         List := Guikit.Fonts.Monospace_Families;
+         Chosen.Keep_Families (List);
+      end if;
+      return List;
+   end Monospace_Families;
 
 end Archive.Fonts;

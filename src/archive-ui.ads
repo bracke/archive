@@ -209,6 +209,8 @@ package Archive.UI is
       Show_Unsafe_Entries_Label : Archive.Types.UString;
       Startup_Reopen_Recent_Label : Archive.Types.UString;
       Toolbar_Visible_Label  : Archive.Types.UString;
+      Font_Label             : Archive.Types.UString;
+      Font_Automatic_Label   : Archive.Types.UString;
       Status_Bar_Visible_Label : Archive.Types.UString;
       Window_Maximized_Label  : Archive.Types.UString;
       Status_Text            : Archive.Types.UString;
@@ -225,6 +227,8 @@ package Archive.UI is
       Startup_Reopen_Recent  : Boolean := False;
       Toolbar_Visible        : Boolean := True;
       Status_Bar_Visible     : Boolean := True;
+      --  The font setting; empty for automatic.
+      Font_Path              : Archive.Types.UString;
       Window_Maximized       : Boolean := False;
    end record;
 

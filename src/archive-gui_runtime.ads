@@ -34,6 +34,12 @@ package Archive.GUI_Runtime is
    --  render loop can cheaply detect any state change per frame.
    function Revision (Runtime : Runtime_State) return Archive.Types.Generation_Id;
 
+   --  The font setting in effect: a font file, or "" for automatic.
+   --
+   --  @param Runtime The runtime.
+   --  @return The setting's font path.
+   function Font_Setting (Runtime : Runtime_State) return String;
+
    --  How many copies the model has made (Archive.Model.Copy_Count), read
    --  without copying the model.
    --

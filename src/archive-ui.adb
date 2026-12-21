@@ -679,6 +679,8 @@ package body Archive.UI is
            (Locale_Text (Config, "settings.startup_reopen_recent")),
          Toolbar_Visible_Label => To_Unbounded_String
            (Locale_Text (Config, "settings.toolbar_visible")),
+         Font_Label => To_Unbounded_String (Locale_Text (Config, "settings.font")),
+         Font_Automatic_Label => To_Unbounded_String (Locale_Text (Config, "settings.font.automatic")),
          Status_Bar_Visible_Label => To_Unbounded_String
            (Locale_Text (Config, "settings.status_bar_visible")),
          Window_Maximized_Label => To_Unbounded_String
@@ -697,6 +699,7 @@ package body Archive.UI is
          Startup_Reopen_Recent => Effective.Startup_Reopen_Recent,
          Toolbar_Visible     => Effective.Toolbar_Visible,
          Status_Bar_Visible  => Effective.Status_Bar_Visible,
+         Font_Path           => Effective.Font_Path,
          Window_Maximized    => Effective.Window_Maximized);
    end Build_Settings;
 

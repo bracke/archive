@@ -21,6 +21,7 @@ with Archive.Fonts;
 with Glfw;
 with Glfw.Input.Keys;
 with Glfw.Input.Mouse;
+with Glfw.Windows.Full_Screen;
 with Glfw.Windows;
 with Glfw.Windows.Clipboard;
 with Glfw.Windows.Native;
@@ -93,22 +94,26 @@ package body Archive.Application.Windows is
    Text_Renderer : Guikit.Text.Renderer;
    Text_Ready    : Boolean := False;
    Text_Tried    : Boolean := False;
+   --  The font setting the text was loaded for.
+   Text_Font     : Ada.Strings.Unbounded.Unbounded_String;
 
-   --  Load the font once. A machine with no font it can read is not an error
-   --  worth refusing to start over: the window still draws, without text, which
-   --  is what it did before there was a renderer at all.
-   procedure Ensure_Text_Ready;
+   --  Load the font once, and again when the font setting changes. A machine
+   --  with no font it can read is not an error worth refusing to start over:
+   --  the window still draws, without text, which is what it did before there
+   --  was a renderer at all.
+   procedure Ensure_Text_Ready (Font_Setting : String);
 
-   procedure Ensure_Text_Ready is
+   procedure Ensure_Text_Ready (Font_Setting : String) is
       use type Guikit.Draw.Text_Render_Status;
    begin
-      if Text_Tried then
+      if Text_Tried and then Ada.Strings.Unbounded.To_String (Text_Font) = Font_Setting then
          return;
       end if;
 
       Text_Tried := True;
+      Text_Font := Ada.Strings.Unbounded.To_Unbounded_String (Font_Setting);
 
-      if Archive.Fonts.Primary = "" then
+      if Archive.Fonts.Primary_For (Font_Setting) = "" then
          --  Said once, in the log: the window then shows no text, and the
          --  log is where whoever helps the user can see why.
          Guikit.Error_Log.Write (Archive.Localization.Text ("log.no_font"));
@@ -118,7 +123,7 @@ package body Archive.Application.Windows is
       Text_Ready :=
         Guikit.Text.Initialize
           (R              => Text_Renderer,
-           Font_Path      => Archive.Fonts.Primary,
+           Font_Path      => Archive.Fonts.Primary_For (Font_Setting),
            Fallback_Paths => Archive.Fonts.Fallbacks,
            --  Sized from the layouts' line height, as files does: the font at
            --  four fifths of it, the cell at the advance layouts measure with.
@@ -163,6 +168,8 @@ package body Archive.Application.Windows is
 
    type Desktop_Window is new Glfw.Windows.Window with record
       Pending     : Input_Event_Vectors.Vector;
+      --  Where the window was before F11 made it full screen.
+      Windowed    : Glfw.Windows.Full_Screen.Windowed_Place;
       Copies_Seen : Natural := 0;
       --  The model's copies already written to the system clipboard.
       Mouse_X     : Integer := 0;
@@ -264,6 +271,18 @@ package body Archive.Application.Windows is
       Code : constant Guikit.Input.Key_Code := To_Key_Code (Key);
    begin
       if Action = Glfw.Input.Keys.Release or else Code = Guikit.Input.Key_Unknown then
+         return;
+      end if;
+      --  F11 shows the window over the whole screen, and again brings it back.
+      if Code = Guikit.Input.Key_F11 and then not (Mods.Control or else Mods.Alt or else Mods.Super or else Mods.Shift)
+      then
+         if Action = Glfw.Input.Keys.Press then
+            if Glfw.Windows.Full_Screen.Is_Full_Screen (Glfw.Windows.Window_Reference (Object)) then
+               Glfw.Windows.Full_Screen.Leave (Glfw.Windows.Window_Reference (Object), Object.Windowed);
+            else
+               Glfw.Windows.Full_Screen.Enter (Glfw.Windows.Window_Reference (Object), Object.Windowed);
+            end if;
+         end if;
          return;
       end if;
       --  Ctrl+V pastes the system clipboard into the field that takes typing,
@@ -675,7 +694,7 @@ package body Archive.Application.Windows is
       Cache.Cached_Revision := Archive.GUI_Runtime.Revision (Runtime);
       Cache.Frame_Valid := True;
 
-      Ensure_Text_Ready;
+      Ensure_Text_Ready (Archive.GUI_Runtime.Font_Setting (Runtime));
 
       declare
          Glyphs : constant Guikit.Draw.Text_Render_Result :=

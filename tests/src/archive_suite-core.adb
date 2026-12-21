@@ -43,6 +43,8 @@ with Archive.Archives.Streams;
 with Archive.Commands;
 with Archive.Compression.Zlib;
 with Archive.GUI_Frame;
+with Guikit.Fonts;
+with Guikit.Settings_Panel;
 with Archive.GUI_Runtime;
 with Archive.Extraction.Execution;
 with Archive.Extraction.Paths;
@@ -11151,7 +11153,13 @@ package body Archive_Suite.Core is
             Found              : Boolean := False;
          begin
             Results.Wait (Prepared_Operation, Prepared);
-            Bridge.Dequeue (Event, Found);
+            --  The worker hands over its result, then posts the event: the
+            --  event can come a moment after Wait returns.
+            for Try in 1 .. 500 loop
+               Bridge.Dequeue (Event, Found);
+               exit when Found;
+               delay 0.01;
+            end loop;
             Assert
               (Found
                and then Event.Kind = Archive.Tasking.Events.Open_Completed
@@ -12833,6 +12841,38 @@ package body Archive_Suite.Core is
                  "ui shell settings expose empty recent archive count");
          Assert (To_String (Shell.Settings.Title) = "Settings",
                  "ui shell settings title is localized");
+         --  The settings panel offers the font, automatic at first; the
+         --  next choice is the first installed monospaced family's file.
+         declare
+            Panel    : Guikit.Settings_Panel.Panel := Archive.GUI_Frame.Settings_Panel_For (Shell);
+            Families : constant Guikit.Fonts.Font_Family_Vectors.Vector := Archive.Fonts.Monospace_Families;
+            Found    : Boolean := False;
+         begin
+            Find_Font :
+            for Section in 1 .. Guikit.Settings_Panel.Section_Count (Panel) loop
+               Guikit.Settings_Panel.Set_Active_Section (Panel, Section);
+               for Step in 1 .. 32 loop
+                  if Guikit.Settings_Panel.Focused_Key (Panel) = "font" then
+                     Found := True;
+                     exit Find_Font;
+                  end if;
+                  Guikit.Settings_Panel.Move_Focus (Panel, 1);
+               end loop;
+            end loop Find_Font;
+            Assert (Found, "the settings panel has a font field");
+            if Found then
+               Assert (Guikit.Settings_Panel.Focused_Value (Panel) = "", "the font is automatic by default");
+               if not Families.Is_Empty then
+                  Guikit.Settings_Panel.Cycle_Choice (Panel, Forward => True);
+                  declare
+                     Change : constant Guikit.Settings_Panel.Change := Guikit.Settings_Panel.Take_Change (Panel);
+                  begin
+                     Assert (To_String (Change.Key) = "font" and then Change.Value = Families.First_Element.Path,
+                             "the next font is the first installed monospaced family's file");
+                  end;
+               end if;
+            end if;
+         end;
          Assert (To_String (Shell.Settings.View_Label) = "Default view",
                  "ui shell settings field labels are localized");
          Assert
@@ -15151,6 +15191,25 @@ package body Archive_Suite.Core is
       Assert
         (Ada.Strings.Fixed.Index (Archive.Settings.Serialize (Settings), "schema=2") = 1,
          "settings serialize canonical current schema");
+
+      --  The font setting: none by default, and a chosen file (a blank and a
+      --  collection's face in it) saved and read back.
+      Assert (Length (Settings.Font_Path) = 0, "the font is automatic by default");
+      declare
+         Chosen : Archive.Settings.Settings_Model := Settings;
+      begin
+         Chosen.Font_Path := To_Unbounded_String ("/fonts/My Fonts.ttc#5");
+         declare
+            Again : constant Archive.Settings.Settings_Parse_Result :=
+              Archive.Settings.Parse (Archive.Settings.Serialize (Chosen));
+         begin
+            Assert (Again.Success and then To_String (Again.Settings.Font_Path) = "/fonts/My Fonts.ttc#5",
+                    "a chosen font is saved and read back");
+         end;
+         Assert (Archive.Fonts.Primary_For ("/gone/Old Mono.ttf") = Archive.Fonts.Primary,
+                 "a font that is gone is drawn with the default");
+         Assert (Archive.Fonts.Primary_For ("") = Archive.Fonts.Primary, "automatic is the default font");
+      end;
 
       declare
          Migrated : constant Archive.Settings.Settings_Parse_Result :=

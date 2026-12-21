@@ -346,6 +346,7 @@ package body Archive.Settings is
         & "window_maximized=" & Bool_Token (Settings.Window_Maximized) & ASCII.LF
         & "toolbar_visible=" & Bool_Token (Settings.Toolbar_Visible) & ASCII.LF
         & "status_bar_visible=" & Bool_Token (Settings.Status_Bar_Visible) & ASCII.LF
+        & "font=" & To_String (Settings.Font_Path) & ASCII.LF
         & "recent_archives=" & Recent_Tokens (Settings.Recent_Archives) & ASCII.LF;
    end Serialize;
 
@@ -446,6 +447,8 @@ package body Archive.Settings is
       elsif Key = "status_bar_visible" then
          Settings.Status_Bar_Visible := Parse_Bool (Value, OK);
          Valid := Valid and OK;
+      elsif Key = "font" then
+         Settings.Font_Path := To_Unbounded_String (Value);
       elsif Key = "recent_archives" then
          Parse_Recent (Value, Settings);
       elsif Key /= "" then

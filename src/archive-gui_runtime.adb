@@ -601,6 +601,9 @@ package body Archive.GUI_Runtime is
       end if;
    end Run_Palette_Selection;
 
+   function Font_Setting (Runtime : Runtime_State) return String is
+     (To_String (Archive.Model.Effective_Settings (Runtime.App_Model).Font_Path));
+
    procedure Apply_Setting
      (Runtime : in out Runtime_State;
       Key     : String;
@@ -628,6 +631,8 @@ package body Archive.GUI_Runtime is
          Settings.Toolbar_Visible := On;
       elsif Key = "status_bar_visible" then
          Settings.Status_Bar_Visible := On;
+      elsif Key = "font" then
+         Settings.Font_Path := To_Unbounded_String (Value);
       else
          return;
       end if;
