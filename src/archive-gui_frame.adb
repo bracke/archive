@@ -775,6 +775,7 @@ package body Archive.GUI_Frame is
       Guikit.Command_Palette.Set_Configuration
         (Palette,
          (Line_Height    => Archive.UI.Default_Line_Height,
+          Filter         => <>,
           Show_Icons     => False,
           Show_Shortcuts => True,
           Overlay        => True,
