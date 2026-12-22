@@ -1,5 +1,7 @@
 # archive
 
+[![ci](https://github.com/bracke/archive/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bracke/archive/actions/workflows/ci.yml)
+
 `archive` is a graphical desktop archive manager, structured as a sibling of the existing `files` application.
 
 V1 is intended to browse, preview, verify, extract, create, and update archive contents with stable entry IDs independent of paths, safe write/extraction planning, i18n-resolved user-visible text, guikit-based UI, Ada tasking, and Ada-only test/release tooling.
