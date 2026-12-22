@@ -11,6 +11,13 @@ package Archive.Archives.Readers.Zip is
 
    function Index_File (Path : String) return Zip_Index_Result;
 
+   --  Bound entry count, directory bytes and individual path bytes.
+   --  Poll Cancelled before each entry and discard partial results on failure.
+   function Index_File
+     (Path : String;
+      Max_Entries, Max_Metadata, Max_Name : Natural;
+      Cancelled : access function return Boolean) return Zip_Index_Result;
+
    type Payload_Chunk_Consumer is access procedure
      (Bytes : Zlib.Byte_Array;
       Continue : in out Boolean);

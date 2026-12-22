@@ -1067,6 +1067,14 @@ package body Archive.Archives.Readers.Zip is
    end Synthetic_ZIP_External_Image;
 
    function Index_File (Path : String) return Zip_Index_Result is
+   begin
+      return Index_File (Path, Natural'Last, Natural'Last, Natural'Last, null);
+   end Index_File;
+
+   function Index_File
+     (Path : String;
+      Max_Entries, Max_Metadata, Max_Name : Natural;
+      Cancelled : access function return Boolean) return Zip_Index_Result is
       Size      : constant Ada.Directories.File_Size := Ada.Directories.Size (Path);
       Size_N    : Natural;
       Tail_Size : Natural;
@@ -1187,7 +1195,11 @@ package body Archive.Archives.Readers.Zip is
                      then Natural (ZIP64_EOCD.Record_Offset)
                      else EOCD_Abs);
                begin
-                  if Entries_On_Disk /= Entries_Total then
+                  if Entries_Total > Max_Entries or else Directory_Size > Max_Metadata then
+                     return
+                       (Status  => Archive.Archives.Errors.Limit_Exceeded,
+                        Entries => Archive.Archives.Entries.Entry_Vectors.Empty_Vector);
+                  elsif Entries_On_Disk /= Entries_Total then
                      return
                        (Status  => Archive.Archives.Errors.Unsupported_Format,
                         Entries => Archive.Archives.Entries.Entry_Vectors.Empty_Vector);
@@ -1205,6 +1217,11 @@ package body Archive.Archives.Readers.Zip is
                      Cursor : Natural := 0;
                   begin
                      for Ordinal in 0 .. Entries_Total - 1 loop
+                        if Cancelled /= null and then Cancelled.all then
+                           return
+                             (Status  => Archive.Archives.Errors.Cancelled,
+                              Entries => Archive.Archives.Entries.Entry_Vectors.Empty_Vector);
+                        end if;
                         if Cursor > Directory_Size
                           or else 46 > Directory_Size - Cursor
                         then
@@ -1254,7 +1271,7 @@ package body Archive.Archives.Readers.Zip is
                               Metadata_Len : constant Natural :=
                                 Name_Len + Extra_Len + Comment_Len;
                            begin
-                              if not Within_Metadata_Limit
+                              if Name_Len > Max_Name or else not Within_Metadata_Limit
                                 (Metadata_Len)
                               then
                                  return
@@ -1316,7 +1333,11 @@ package body Archive.Archives.Readers.Zip is
                                        else Interfaces.Unsigned_64 (Local_Off_Raw));
                                     Item : Archive.Archives.Entries.Archive_Entry;
                                  begin
-                                    if not Unicode_Name.Valid
+                                    if Ada.Strings.Unbounded.Length (Unicode_Name.Path) > Max_Name then
+                                       return
+                                         (Status  => Archive.Archives.Errors.Limit_Exceeded,
+                                          Entries => Archive.Archives.Entries.Entry_Vectors.Empty_Vector);
+                                    elsif not Unicode_Name.Valid
                                       or else not Central_AES.Valid
                                       or else (Method = 99
                                         and then not Central_AES.Present)
