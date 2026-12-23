@@ -2012,9 +2012,86 @@ package body Archive_Suite.Core is
       return Bytes;
    end Duplicate_Name_Zip;
 
+   --  Count stored, empty entries, each named by its number padded with x
+   --  to Name_Length bytes.
+   function Many_Entries_Zip (Count, Name_Length : Natural) return Zlib.Byte_Array is
+      Central_Offset : constant Natural := Count * (30 + Name_Length);
+      Central_Size : constant Natural := Count * (46 + Name_Length);
+      EOCD_Offset : constant Natural := Central_Offset + Central_Size;
+      Bytes : Zlib.Byte_Array (1 .. EOCD_Offset + 22) := [others => 0];
+      function Name (I : Positive) return String is
+         Number : constant String := Natural'Image (I);
+         Result : String (1 .. Name_Length) := [others => 'x'];
+      begin
+         Result (1 .. Number'Length - 1) := Number (Number'First + 1 .. Number'Last);
+         return Result;
+      end Name;
+   begin
+      for I in 1 .. Count loop
+         declare
+            Local : constant Natural := (I - 1) * (30 + Name_Length);
+            Central : constant Natural := Central_Offset + (I - 1) * (46 + Name_Length);
+         begin
+            Put32 (Bytes, Local, 16#0403_4B50#);
+            Put16 (Bytes, Local + 26, Name_Length);
+            Put_Text (Bytes, Local + 30, Name (I));
+            Put32 (Bytes, Central, 16#0201_4B50#);
+            Put16 (Bytes, Central + 28, Name_Length);
+            Put32 (Bytes, Central + 42, Local);
+            Put_Text (Bytes, Central + 46, Name (I));
+         end;
+      end loop;
+      Put32 (Bytes, EOCD_Offset, 16#0605_4B50#);
+      Put16 (Bytes, EOCD_Offset + 8, Count);
+      Put16 (Bytes, EOCD_Offset + 10, Count);
+      Put32 (Bytes, EOCD_Offset + 12, Central_Size);
+      Put32 (Bytes, EOCD_Offset + 16, Central_Offset);
+      return Bytes;
+   end Many_Entries_Zip;
+
    procedure Test_Zip_Index (T : in out AUnit.Test_Cases.Test_Case'Class) is
       pragma Unreferenced (T);
    begin
+      --  The bounded index refuses an archive past any of its bounds, the
+      --  memory of the entry list built included, with no partial entries.
+      declare
+         use Archive.Archives.Readers.Zip;
+         Path : constant String := Fixture_Path ("bounded.zip", Many_Entries_Zip (100, 200));
+         Polls : Natural := 0;
+         function Stop_At_Third return Boolean is
+         begin
+            Polls := Polls + 1;
+            return Polls = 3;
+         end Stop_At_Third;
+         Full : constant Zip_Index_Result := Index_File (Path, 100, 24_600, 200, null);
+         Resident : Natural := 0;
+         procedure Refused (Result : Zip_Index_Result; Expected : Archive.Archives.Errors.Error_Code;
+                            What : String) is
+         begin
+            Assert (Result.Status = Expected and then Result.Entries.Is_Empty,
+                    What & ": " & Result.Status'Image & Result.Entries.Length'Image);
+         end Refused;
+      begin
+         Assert (Full.Status = Archive.Archives.Errors.Ok and then Natural (Full.Entries.Length) = 100,
+                 "bounded zip index within every bound");
+         for Item of Full.Entries loop
+            Assert (Resident_Bytes (Item) >= 2 * 200, "an entry holds its path and display name");
+            Resident := Resident + Resident_Bytes (Item);
+         end loop;
+         Assert (Index_File (Path, 100, 24_600, 200, null, Max_Resident => Resident).Status
+                   = Archive.Archives.Errors.Ok,
+                 "entry list at exactly its memory bound");
+         Refused (Index_File (Path, 100, 24_600, 200, null, Max_Resident => Resident - 1),
+                  Archive.Archives.Errors.Limit_Exceeded, "entry list one byte over its memory bound");
+         Refused (Index_File (Path, 99, 24_600, 200, null), Archive.Archives.Errors.Limit_Exceeded,
+                  "entry count bound");
+         Refused (Index_File (Path, 100, 24_599, 200, null), Archive.Archives.Errors.Limit_Exceeded,
+                  "directory bytes bound");
+         Refused (Index_File (Path, 100, 24_600, 199, null), Archive.Archives.Errors.Limit_Exceeded,
+                  "name bytes bound");
+         Refused (Index_File (Path, 100, 24_600, 200, Stop_At_Third'Access), Archive.Archives.Errors.Cancelled,
+                  "cancelled index");
+      end;
       declare
          Parsed : constant Archive.Archives.Readers.Zip.Zip_Index_Result :=
            Index_Zip (Empty_Zip);

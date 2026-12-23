@@ -11,12 +11,19 @@ package Archive.Archives.Readers.Zip is
 
    function Index_File (Path : String) return Zip_Index_Result;
 
-   --  Bound entry count, directory bytes and individual path bytes.
-   --  Poll Cancelled before each entry and discard partial results on failure.
+   --  The memory an entry of the index holds: the record, its strings and a
+   --  heap allocation header for each of them. Max_Resident bounds the sum.
+   function Resident_Bytes (Item : Archive.Archives.Entries.Archive_Entry) return Natural;
+
+   --  Bound entry count, directory bytes, individual path bytes and, by
+   --  Resident_Bytes, the memory of the entry list built. Poll Cancelled
+   --  before each entry and discard partial results on failure: exceeding a
+   --  bound gives Limit_Exceeded and no entries.
    function Index_File
      (Path : String;
       Max_Entries, Max_Metadata, Max_Name : Natural;
-      Cancelled : access function return Boolean) return Zip_Index_Result;
+      Cancelled : access function return Boolean;
+      Max_Resident : Natural := Natural'Last) return Zip_Index_Result;
 
    type Payload_Chunk_Consumer is access procedure
      (Bytes : Zlib.Byte_Array;

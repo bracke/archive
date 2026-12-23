@@ -1066,6 +1066,16 @@ package body Archive.Archives.Readers.Zip is
       return Result;
    end Synthetic_ZIP_External_Image;
 
+   function Resident_Bytes (Item : Archive.Archives.Entries.Archive_Entry) return Natural is
+      Allocation_Header : constant := 32;
+      Strings : constant Natural :=
+        Length (Item.Original_Path) + Length (Item.Display_Name) + Length (Item.Comment)
+        + Length (Item.Format_Metadata) + Length (Item.Owner_Name) + Length (Item.Group_Name)
+        + Length (Item.Permissions) + Length (Item.Modified_Time) + Length (Item.Link_Target);
+   begin
+      return Archive.Archives.Entries.Archive_Entry'Size / 8 + 9 * Allocation_Header + Strings;
+   end Resident_Bytes;
+
    function Index_File (Path : String) return Zip_Index_Result is
    begin
       return Index_File (Path, Natural'Last, Natural'Last, Natural'Last, null);
@@ -1074,8 +1084,10 @@ package body Archive.Archives.Readers.Zip is
    function Index_File
      (Path : String;
       Max_Entries, Max_Metadata, Max_Name : Natural;
-      Cancelled : access function return Boolean) return Zip_Index_Result is
+      Cancelled : access function return Boolean;
+      Max_Resident : Natural := Natural'Last) return Zip_Index_Result is
       Size      : constant Ada.Directories.File_Size := Ada.Directories.Size (Path);
+      Resident  : Natural := 0;
       Size_N    : Natural;
       Tail_Size : Natural;
    begin
@@ -1581,6 +1593,12 @@ package body Archive.Archives.Readers.Zip is
                                        then Archive.Archives.Entries.Not_Available
                                        else Archive.Archives.Entries.Not_Checked);
                                     Item.Safety := Archive.Archives.Paths.Normalize (Name).Safety;
+                                    if Resident_Bytes (Item) > Max_Resident - Resident then
+                                       return
+                                         (Status  => Archive.Archives.Errors.Limit_Exceeded,
+                                          Entries => Archive.Archives.Entries.Entry_Vectors.Empty_Vector);
+                                    end if;
+                                    Resident := Resident + Resident_Bytes (Item);
                                     Result.Entries.Append (Item);
                                  end;
 
