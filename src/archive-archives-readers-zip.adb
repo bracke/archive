@@ -1,11 +1,10 @@
 with Ada.Directories;
 with Ada.Streams;
-with Ada.Streams.Stream_IO;
 with Ada.Strings.Unbounded;
 with Interfaces;
 
+with Archive.Archives.Byte_Sources; use Archive.Archives.Byte_Sources;
 with Archive.Archives.Paths;
-with Archive.Archives.Streams;
 with Archive.Compression.Zlib;
 with Archive.Resource_Limits;
 with Archive.Verification.CRC32;
@@ -37,57 +36,20 @@ package body Archive.Archives.Readers.Zip is
        (Archive.Resource_Limits.Hard_Ceiling
           (Archive.Resource_Limits.Metadata_Bytes_Per_Entry));
 
-   procedure Read_File_Slice
-     (Path   : String;
+   --  Read through Input, an exception counted as the read failing.
+   procedure Read_Slice
+     (Input  : in out Byte_Source'Class;
       Offset : Natural;
       Bytes  : out Zlib.Byte_Array;
-      Status : out Archive.Archives.Errors.Error_Code)
-   is
-      File : Ada.Streams.Stream_IO.File_Type;
-      Last : Ada.Streams.Stream_Element_Offset := 0;
+      Status : out Archive.Archives.Errors.Error_Code) is
    begin
-      Status := Archive.Archives.Errors.Ok;
-      if Bytes'Length = 0 then
-         return;
-      end if;
-
-      declare
-         Raw  : Ada.Streams.Stream_Element_Array
-           (1 .. Ada.Streams.Stream_Element_Offset (Bytes'Length));
-      begin
-         Ada.Streams.Stream_IO.Open (File, Ada.Streams.Stream_IO.In_File, Path, Form => "shared=no");
-         Ada.Streams.Stream_IO.Set_Index
-           (File, Ada.Streams.Stream_IO.Count (Offset + 1));
-         Ada.Streams.Stream_IO.Read (File, Raw, Last);
-         Ada.Streams.Stream_IO.Close (File);
-
-         if Last < Raw'First
-           or else Natural (Last - Raw'First + 1) /= Bytes'Length
-         then
-            Status := Archive.Archives.Errors.Read_Failed;
-            return;
-         end if;
-
-         for Index in Bytes'Range loop
-            Bytes (Index) :=
-              Zlib.Byte
-                (Raw
-                   (Raw'First
-                    + Ada.Streams.Stream_Element_Offset (Index - Bytes'First)));
-         end loop;
-      end;
+      Input.Read (Offset, Bytes, Status);
    exception
       when Storage_Error =>
-         if Ada.Streams.Stream_IO.Is_Open (File) then
-            Ada.Streams.Stream_IO.Close (File);
-         end if;
          Status := Archive.Archives.Errors.Limit_Exceeded;
       when others =>
-         if Ada.Streams.Stream_IO.Is_Open (File) then
-            Ada.Streams.Stream_IO.Close (File);
-         end if;
          Status := Archive.Archives.Errors.Read_Failed;
-   end Read_File_Slice;
+   end Read_Slice;
 
    function In_Range
      (Bytes  : Zlib.Byte_Array;
@@ -631,7 +593,7 @@ package body Archive.Archives.Readers.Zip is
    end Descriptor_At;
 
    function ZIP64_EOCD_At
-     (Path      : String;
+     (Input     : in out Byte_Source'Class;
       EOCD_Abs  : Natural)
       return ZIP64_EOCD_Result
    is
@@ -642,7 +604,7 @@ package body Archive.Archives.Readers.Zip is
       Header_Status : Archive.Archives.Errors.Error_Code;
       Result      : ZIP64_EOCD_Result;
    begin
-      Read_File_Slice (Path, Locator_Abs, Locator, Locator_Status);
+      Read_Slice (Input, Locator_Abs, Locator, Locator_Status);
       if Locator_Status /= Archive.Archives.Errors.Ok
         or else Signature (Locator, 0) /= 16#0706_4B50#
       then
@@ -670,7 +632,7 @@ package body Archive.Archives.Readers.Zip is
             return Result;
          end if;
 
-         Read_File_Slice (Path, Record_Abs, Header, Header_Status);
+         Read_Slice (Input, Record_Abs, Header, Header_Status);
          if Header_Status /= Archive.Archives.Errors.Ok
            or else Signature (Header, 0) /= 16#0606_4B50#
            or else U64 (Header, 4) < 44
@@ -1085,8 +1047,19 @@ package body Archive.Archives.Readers.Zip is
      (Path : String;
       Max_Entries, Max_Metadata, Max_Name : Natural;
       Cancelled : access function return Boolean;
+      Max_Resident : Natural := Natural'Last) return Zip_Index_Result
+   is
+      Input : Path_Source := From_Path (Path);
+   begin
+      return Index_Source (Input, Max_Entries, Max_Metadata, Max_Name, Cancelled, Max_Resident);
+   end Index_File;
+
+   function Index_Source
+     (Input : in out Byte_Source'Class;
+      Max_Entries, Max_Metadata, Max_Name : Natural;
+      Cancelled : access function return Boolean;
       Max_Resident : Natural := Natural'Last) return Zip_Index_Result is
-      Size      : constant Ada.Directories.File_Size := Ada.Directories.Size (Path);
+      Size      : constant Ada.Directories.File_Size := Input.Size;
       Resident  : Natural := 0;
       Size_N    : Natural;
       Tail_Size : Natural;
@@ -1113,7 +1086,7 @@ package body Archive.Archives.Readers.Zip is
          EOCD_Rel    : Natural;
          EOCD_Abs    : Natural;
       begin
-         Read_File_Slice (Path, Tail_Offset, Tail_Bytes, Tail_Status);
+         Read_Slice (Input, Tail_Offset, Tail_Bytes, Tail_Status);
          if Tail_Status /= Archive.Archives.Errors.Ok then
             return
               (Status  => Tail_Status,
@@ -1132,7 +1105,7 @@ package body Archive.Archives.Readers.Zip is
          declare
             ZIP64_EOCD : constant ZIP64_EOCD_Result :=
               (if EOCD_Abs >= 20
-               then ZIP64_EOCD_At (Path, EOCD_Abs)
+               then ZIP64_EOCD_At (Input, EOCD_Abs)
                else (Present => False, Valid => True, others => <>));
          begin
             if not ZIP64_EOCD.Valid then
@@ -1246,8 +1219,8 @@ package body Archive.Archives.Readers.Zip is
                            Central_Header : Zlib.Byte_Array (1 .. 46);
                            Central_Status : Archive.Archives.Errors.Error_Code;
                         begin
-                           Read_File_Slice
-                             (Path,
+                           Read_Slice
+                             (Input,
                               Directory_Off + Cursor,
                               Central_Header,
                               Central_Status);
@@ -1301,8 +1274,8 @@ package body Archive.Archives.Readers.Zip is
                                  Metadata_Status :
                                    Archive.Archives.Errors.Error_Code;
                               begin
-                                 Read_File_Slice
-                                   (Path,
+                                 Read_Slice
+                                   (Input,
                                     Directory_Off + Cursor + 46,
                                     Central_Metadata,
                                     Metadata_Status);
@@ -1371,8 +1344,8 @@ package body Archive.Archives.Readers.Zip is
                                        Local_Header_Status :
                                          Archive.Archives.Errors.Error_Code;
                                     begin
-                                       Read_File_Slice
-                                         (Path, Local_Off, Local_Header_Bytes, Local_Header_Status);
+                                       Read_Slice
+                                         (Input, Local_Off, Local_Header_Bytes, Local_Header_Status);
                                        if Local_Header_Status /= Archive.Archives.Errors.Ok then
                                           return
                                             (Status  => Local_Header_Status,
@@ -1411,8 +1384,8 @@ package body Archive.Archives.Readers.Zip is
                                              Local_Name_Extra_Status :
                                                Archive.Archives.Errors.Error_Code;
                                           begin
-                                             Read_File_Slice
-                                               (Path,
+                                             Read_Slice
+                                               (Input,
                                                 Local_Off + 30,
                                                 Local_Name_Extra_Bytes,
                                                 Local_Name_Extra_Status);
@@ -1502,8 +1475,8 @@ package body Archive.Archives.Readers.Zip is
                                                       Descriptor_Status :
                                                         Archive.Archives.Errors.Error_Code;
                                                    begin
-                                                      Read_File_Slice
-                                                        (Path,
+                                                      Read_Slice
+                                                        (Input,
                                                          Descriptor_Start,
                                                          Descriptor_Array,
                                                          Descriptor_Status);
@@ -1623,7 +1596,7 @@ package body Archive.Archives.Readers.Zip is
          return
            (Status  => Archive.Archives.Errors.Read_Failed,
             Entries => Archive.Archives.Entries.Entry_Vectors.Empty_Vector);
-   end Index_File;
+   end Index_Source;
 
    function Stream_Payload_File
      (Path     : String;
@@ -1634,8 +1607,21 @@ package body Archive.Archives.Readers.Zip is
       Password : String := "")
       return Stream_Result
    is
+      Input : Path_Source := From_Path (Path);
+   begin
+      return Stream_Payload_Source (Input, Item, Consumer, Password);
+   end Stream_Payload_File;
+
+   function Stream_Payload_Source
+     (Input    : in out Byte_Source'Class;
+      Item     : Archive.Archives.Entries.Archive_Entry;
+      Consumer : not null access procedure
+        (Bytes : Zlib.Byte_Array;
+         Continue : in out Boolean);
+      Password : String := "")
+      return Stream_Result
+   is
       use type Archive.Types.CRC32_Value;
-      File : Ada.Streams.Stream_IO.File_Type;
       Chunk_Size : constant Natural := 32_768;
       Traditional_Encrypted : constant Boolean :=
         Item.Encryption = Archive.Archives.Entries.Zip_Traditional_Encryption;
@@ -1684,7 +1670,7 @@ package body Archive.Archives.Readers.Zip is
          declare
             Offset : Natural := Natural (Item.Data_Offset.Value);
             Count  : Natural := Natural (Item.Compressed.Value);
-            Source_Size : constant Ada.Directories.File_Size := Ada.Directories.Size (Path);
+            Source_Size : constant Ada.Directories.File_Size := Input.Size;
             Remaining : Natural := Count;
             Written : Archive.Types.Uncompressed_Size := 0;
             CRC : Archive.Verification.CRC32.CRC32_State := Archive.Verification.CRC32.Initial;
@@ -1749,7 +1735,7 @@ package body Archive.Archives.Readers.Zip is
                   Wire : Zlib.Byte_Array (1 .. Count);
                   Read_Status : Archive.Archives.Errors.Error_Code;
                begin
-                  Read_File_Slice (Path, Offset, Wire, Read_Status);
+                  Read_Slice (Input, Offset, Wire, Read_Status);
                   if Read_Status /= Archive.Archives.Errors.Ok then
                      return (Status => Read_Status,
                              Integrity => Archive.Archives.Entries.Not_Available,
@@ -1846,7 +1832,7 @@ package body Archive.Archives.Readers.Zip is
                   Status : Archive.Archives.Errors.Error_Code;
                begin
                   Crypto := Initialized_Crypto (Password);
-                  Read_File_Slice (Path, Offset, Header, Status);
+                  Read_Slice (Input, Offset, Header, Status);
                   if Status /= Archive.Archives.Errors.Ok then
                      return (Status => Status,
                              Integrity => Archive.Archives.Entries.Not_Available,
@@ -1878,31 +1864,19 @@ package body Archive.Archives.Readers.Zip is
                           (Archive.Resource_Limits.Preview_Output_Bytes))),
                   Max_Ratio => 1_000));
 
-            Ada.Streams.Stream_IO.Open (File, Ada.Streams.Stream_IO.In_File, Path, Form => "shared=no");
-            Ada.Streams.Stream_IO.Set_Index
-              (File, Ada.Streams.Stream_IO.Positive_Count (Offset + 1));
-
             while Remaining > 0 loop
                declare
                   This_Count : constant Natural := Natural'Min (Chunk_Size, Remaining);
-                  Raw : Ada.Streams.Stream_Element_Array
-                    (1 .. Ada.Streams.Stream_Element_Offset (This_Count));
-                  Last : Ada.Streams.Stream_Element_Offset := 0;
+                  Read_Status : Archive.Archives.Errors.Error_Code;
                   Chunk : Zlib.Byte_Array (1 .. This_Count);
                begin
-                  Ada.Streams.Stream_IO.Read (File, Raw, Last);
-                  if Natural (Last) /= This_Count then
-                     Ada.Streams.Stream_IO.Close (File);
+                  Read_Slice (Input, Offset + (Count - Remaining), Chunk, Read_Status);
+                  if Read_Status /= Archive.Archives.Errors.Ok then
                      Close_Status := Archive.Compression.Zlib.Close (Stream);
                      return (Status => Archive.Archives.Errors.Read_Failed,
                              Integrity => Archive.Archives.Entries.Not_Available,
                              Bytes_Written => Written);
                   end if;
-
-                  for Index in Chunk'Range loop
-                     Chunk (Index) := Zlib.Byte
-                       (Raw (Ada.Streams.Stream_Element_Offset (Index)));
-                  end loop;
 
                   if Traditional_Encrypted then
                      Decrypt_In_Place (Crypto, Chunk);
@@ -1914,7 +1888,6 @@ package body Archive.Archives.Readers.Zip is
                           (Stream, Chunk, Forward_Output'Access));
                   begin
                      if Emitted.Status /= Archive.Archives.Errors.Ok then
-                        Ada.Streams.Stream_IO.Close (File);
                         Close_Status := Archive.Compression.Zlib.Close (Stream);
                         return Emitted;
                      end if;
@@ -1923,8 +1896,6 @@ package body Archive.Archives.Readers.Zip is
                   Remaining := Remaining - This_Count;
                end;
             end loop;
-
-            Ada.Streams.Stream_IO.Close (File);
 
             declare
                Finished : constant Stream_Result := Emit
@@ -1969,7 +1940,7 @@ package body Archive.Archives.Readers.Zip is
                Offset : constant Natural := Natural (Item.Data_Offset.Value);
                Count  : constant Natural := Natural (Item.Compressed.Value);
                Source_Size : constant Ada.Directories.File_Size :=
-                 Ada.Directories.Size (Path);
+                 Input.Size;
                Wire : Zlib.Byte_Array (1 .. Count);
                Read_Status : Archive.Archives.Errors.Error_Code;
                Z_Status : Zlib.Status_Code := Zlib.Ok;
@@ -1991,7 +1962,7 @@ package body Archive.Archives.Readers.Zip is
                           Bytes_Written => 0);
                end if;
 
-               Read_File_Slice (Path, Offset, Wire, Read_Status);
+               Read_Slice (Input, Offset, Wire, Read_Status);
                if Read_Status /= Archive.Archives.Errors.Ok then
                   return (Status => Read_Status,
                           Integrity => Archive.Archives.Entries.Not_Available,
@@ -2070,7 +2041,7 @@ package body Archive.Archives.Readers.Zip is
          end if;
 
          declare
-            Size : constant Ada.Directories.File_Size := Ada.Directories.Size (Path);
+            Size : constant Ada.Directories.File_Size := Input.Size;
          begin
             if Size > Ada.Directories.File_Size (Natural'Last)
               or else Size > Ada.Directories.File_Size
@@ -2084,13 +2055,13 @@ package body Archive.Archives.Readers.Zip is
          end;
 
          declare
-            Source : constant Archive.Archives.Streams.Buffered_Source :=
-              Archive.Archives.Streams.Read_Bounded
-                (Path, Positive'Max (1, Positive (Ada.Directories.Size (Path))));
+            Whole : Zlib.Byte_Array (1 .. Natural (Input.Size));
+            Whole_Status : Archive.Archives.Errors.Error_Code;
             Status : Zlib.Status_Code := Zlib.Ok;
          begin
-            if Source.Status /= Archive.Archives.Errors.Ok then
-               return (Status => Source.Status,
+            Read_Slice (Input, 0, Whole, Whole_Status);
+            if Whole_Status /= Archive.Archives.Errors.Ok then
+               return (Status => Whole_Status,
                        Integrity => Archive.Archives.Entries.Not_Available,
                        Bytes_Written => 0);
             end if;
@@ -2098,7 +2069,7 @@ package body Archive.Archives.Readers.Zip is
             declare
                Payload : constant Zlib.Byte_Array :=
                  Zlib.Extract_ZIP_External_Entry
-                   (Source.Bytes, To_String (Item.Original_Path), Password, Status);
+                   (Whole, To_String (Item.Original_Path), Password, Status);
                Continue : Boolean := True;
                CRC : Archive.Verification.CRC32.CRC32_State :=
                  Archive.Verification.CRC32.Initial;
@@ -2141,7 +2112,7 @@ package body Archive.Archives.Readers.Zip is
       declare
          Offset : Natural := Natural (Item.Data_Offset.Value);
          Count  : Natural := Natural (Item.Compressed.Value);
-         Source_Size : constant Ada.Directories.File_Size := Ada.Directories.Size (Path);
+         Source_Size : constant Ada.Directories.File_Size := Input.Size;
          Remaining : Natural := Count;
          Written : Archive.Types.Uncompressed_Size := 0;
          CRC : Archive.Verification.CRC32.CRC32_State := Archive.Verification.CRC32.Initial;
@@ -2161,7 +2132,7 @@ package body Archive.Archives.Readers.Zip is
                Wire : Zlib.Byte_Array (1 .. Count);
                Read_Status : Archive.Archives.Errors.Error_Code;
             begin
-               Read_File_Slice (Path, Offset, Wire, Read_Status);
+               Read_Slice (Input, Offset, Wire, Read_Status);
                if Read_Status /= Archive.Archives.Errors.Ok then
                   return (Status => Read_Status,
                           Integrity => Archive.Archives.Entries.Not_Available,
@@ -2215,7 +2186,7 @@ package body Archive.Archives.Readers.Zip is
                Status : Archive.Archives.Errors.Error_Code;
             begin
                Crypto := Initialized_Crypto (Password);
-               Read_File_Slice (Path, Offset, Header, Status);
+               Read_Slice (Input, Offset, Header, Status);
                if Status /= Archive.Archives.Errors.Ok then
                   return (Status => Status,
                           Integrity => Archive.Archives.Entries.Not_Available,
@@ -2235,31 +2206,19 @@ package body Archive.Archives.Readers.Zip is
             end;
          end if;
 
-         Ada.Streams.Stream_IO.Open (File, Ada.Streams.Stream_IO.In_File, Path, Form => "shared=no");
-         Ada.Streams.Stream_IO.Set_Index
-           (File, Ada.Streams.Stream_IO.Positive_Count (Offset + 1));
-
          while Remaining > 0 loop
             declare
                This_Count : constant Natural := Natural'Min (Chunk_Size, Remaining);
-               Raw : Ada.Streams.Stream_Element_Array
-                 (1 .. Ada.Streams.Stream_Element_Offset (This_Count));
-               Last : Ada.Streams.Stream_Element_Offset := 0;
+               Read_Status : Archive.Archives.Errors.Error_Code;
                Chunk : Zlib.Byte_Array (1 .. This_Count);
                Continue : Boolean := True;
             begin
-               Ada.Streams.Stream_IO.Read (File, Raw, Last);
-               if Natural (Last) /= This_Count then
-                  Ada.Streams.Stream_IO.Close (File);
+               Read_Slice (Input, Offset + (Count - Remaining), Chunk, Read_Status);
+               if Read_Status /= Archive.Archives.Errors.Ok then
                   return (Status => Archive.Archives.Errors.Read_Failed,
                           Integrity => Archive.Archives.Entries.Not_Available,
                           Bytes_Written => Written);
                end if;
-
-               for Index in Chunk'Range loop
-                  Chunk (Index) := Zlib.Byte
-                    (Raw (Ada.Streams.Stream_Element_Offset (Index)));
-               end loop;
 
                if Traditional_Encrypted then
                   Decrypt_In_Place (Crypto, Chunk);
@@ -2271,15 +2230,12 @@ package body Archive.Archives.Readers.Zip is
                Remaining := Remaining - This_Count;
 
                if not Continue then
-                  Ada.Streams.Stream_IO.Close (File);
                   return (Status => Archive.Archives.Errors.Cancelled,
                           Integrity => Archive.Archives.Entries.Not_Available,
                           Bytes_Written => Written);
                end if;
             end;
          end loop;
-
-         Ada.Streams.Stream_IO.Close (File);
 
          if Item.CRC32.Present
            and then Archive.Verification.CRC32.Final (CRC) /= Item.CRC32.Value
@@ -2295,11 +2251,8 @@ package body Archive.Archives.Readers.Zip is
       end;
    exception
       when others =>
-         if Ada.Streams.Stream_IO.Is_Open (File) then
-            Ada.Streams.Stream_IO.Close (File);
-         end if;
          return (Status => Archive.Archives.Errors.Read_Failed,
                  Integrity => Archive.Archives.Entries.Not_Available,
                  Bytes_Written => 0);
-   end Stream_Payload_File;
+   end Stream_Payload_Source;
 end Archive.Archives.Readers.Zip;

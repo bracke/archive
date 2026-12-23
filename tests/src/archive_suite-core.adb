@@ -37,6 +37,7 @@ with Archive.Archives.Readers.Gzip;
 with Archive.Archives.Readers.Iso;
 with Archive.Archives.Readers.Dispatch;
 with Archive.Archives.Readers.Tar;
+with Archive.Archives.Byte_Sources;
 with Archive.Archives.Readers.Zip;
 with Archive.Archives.Readers.Xz;
 with Archive.Archives.Streams;
@@ -2012,6 +2013,35 @@ package body Archive_Suite.Core is
       return Bytes;
    end Duplicate_Name_Zip;
 
+   --  Archive bytes held in memory, read through the byte-source interface:
+   --  a read reaching the byte at Fail_From fails, as a handle whose file went away.
+   type Memory_Source (Length : Natural) is limited new Archive.Archives.Byte_Sources.Byte_Source with record
+      Data : Zlib.Byte_Array (1 .. Length);
+      Fail_From : Natural := Natural'Last;
+      Reads : Natural := 0;
+   end record;
+
+   overriding function Size (Input : in out Memory_Source) return Ada.Directories.File_Size is
+     (Ada.Directories.File_Size (Input.Length));
+
+   overriding procedure Read
+     (Input  : in out Memory_Source;
+      Offset : Natural;
+      Bytes  : out Zlib.Byte_Array;
+      Status : out Archive.Archives.Errors.Error_Code) is
+   begin
+      Input.Reads := Input.Reads + 1;
+      if Offset > Input.Length or else Bytes'Length > Input.Length - Offset
+        or else (Bytes'Length > 0 and then Offset + Bytes'Length > Input.Fail_From)
+      then
+         Bytes := [others => 0];
+         Status := Archive.Archives.Errors.Read_Failed;
+      else
+         Bytes := Input.Data (Offset + 1 .. Offset + Bytes'Length);
+         Status := Archive.Archives.Errors.Ok;
+      end if;
+   end Read;
+
    --  Count stored, empty entries, each named by its number padded with x
    --  to Name_Length bytes.
    function Many_Entries_Zip (Count, Name_Length : Natural) return Zlib.Byte_Array is
@@ -2091,6 +2121,63 @@ package body Archive_Suite.Core is
                   "name bytes bound");
          Refused (Index_File (Path, 100, 24_600, 200, Stop_At_Third'Access), Archive.Archives.Errors.Cancelled,
                   "cancelled index");
+      end;
+
+      --  A byte source indexes and streams as the path does, for stored,
+      --  deflated, encrypted and externally decoded entries, payloads past
+      --  one 32 KiB chunk included; a source failing partway is Read_Failed.
+      declare
+         use Archive.Archives.Readers.Zip;
+         Plain : Zlib.Byte_Array (1 .. 70_000);
+         procedure Same (Bytes : Zlib.Byte_Array; Password, What : String) is
+            Path : constant String := Fixture_Path ("source.zip", Bytes);
+            Memory : Memory_Source (Bytes'Length);
+            Got : Zlib.Byte_Array (1 .. Plain'Length);
+            Got_Last : Natural := 0;
+            procedure Collect (Chunk : Zlib.Byte_Array; Continue : in out Boolean) is
+            begin
+               Got (Got_Last + 1 .. Got_Last + Chunk'Length) := Chunk;
+               Got_Last := Got_Last + Chunk'Length;
+               Continue := True;
+            end Collect;
+         begin
+            Memory.Data := Bytes;
+            declare
+               By_Path : constant Zip_Index_Result := Index_File (Path);
+               By_Source : constant Zip_Index_Result :=
+                 Index_Source (Memory, Natural'Last, Natural'Last, Natural'Last, null);
+               Streamed : Stream_Result;
+            begin
+               Assert (By_Source.Status = Archive.Archives.Errors.Ok
+                       and then Archive.Archives.Entries.Entry_Vectors."=" (By_Source.Entries, By_Path.Entries)
+                       and then Memory.Reads > 0, What & ": source index matches the path's");
+               Streamed := Stream_Payload_Source (Memory, By_Source.Entries.First_Element, Collect'Access, Password);
+               Assert (Streamed.Status = Archive.Archives.Errors.Ok
+                       and then Streamed.Integrity = Archive.Archives.Entries.Verified
+                       and then Got_Last = Plain'Length and then Got = Plain,
+                       What & ": source payload " & Streamed.Status'Image & Got_Last'Image);
+               Memory.Fail_From := Natural (By_Source.Entries.First_Element.Data_Offset.Value)
+                 + Natural (By_Source.Entries.First_Element.Compressed.Value) / 2;
+               Got_Last := 0;
+               Streamed := Stream_Payload_Source (Memory, By_Source.Entries.First_Element, Collect'Access, Password);
+               Assert (Streamed.Status = Archive.Archives.Errors.Read_Failed,
+                       What & ": source failing partway " & Streamed.Status'Image);
+               Memory.Fail_From := 0;
+               Assert (Index_Source (Memory, Natural'Last, Natural'Last, Natural'Last, null).Status
+                         = Archive.Archives.Errors.Read_Failed, What & ": unreadable source index");
+            end;
+         end Same;
+      begin
+         for Index in Plain'Range loop
+            Plain (Index) := Zlib.Byte ((Index * 7 + Index / 251) mod 256);
+         end loop;
+         Same (Stored_Zip_With_Payload (Plain), "", "stored");
+         Same (Stored_Zip_With_Payload (Plain, Method => 8), "", "deflated");
+         Same (Stored_Zip_With_Payload (Plain, Method => 8, Encrypted => True, Password => "secret"), "secret",
+               "deflated, traditional encryption");
+         Same (Stored_Zip_With_Payload (Plain, Encrypted => True, Password => "secret"), "secret",
+               "stored, traditional encryption");
+         Same (Stored_Zip_With_Payload (Plain, Method => 12), "", "bzip2");
       end;
       declare
          Parsed : constant Archive.Archives.Readers.Zip.Zip_Index_Result :=

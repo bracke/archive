@@ -1,3 +1,4 @@
+with Archive.Archives.Byte_Sources;
 with Archive.Archives.Entries;
 with Archive.Archives.Errors;
 with Archive.Types;
@@ -25,6 +26,15 @@ package Archive.Archives.Readers.Zip is
       Cancelled : access function return Boolean;
       Max_Resident : Natural := Natural'Last) return Zip_Index_Result;
 
+   --  Index_File's bounded form, reading only through Input: a file the
+   --  caller holds open is never reopened by name. Index_File reads its Path
+   --  through a Byte_Sources.Path_Source.
+   function Index_Source
+     (Input : in out Archive.Archives.Byte_Sources.Byte_Source'Class;
+      Max_Entries, Max_Metadata, Max_Name : Natural;
+      Cancelled : access function return Boolean;
+      Max_Resident : Natural := Natural'Last) return Zip_Index_Result;
+
    type Payload_Chunk_Consumer is access procedure
      (Bytes : Zlib.Byte_Array;
       Continue : in out Boolean);
@@ -38,6 +48,16 @@ package Archive.Archives.Readers.Zip is
 
    function Stream_Payload_File
      (Path     : String;
+      Item     : Archive.Archives.Entries.Archive_Entry;
+      Consumer : not null access procedure
+        (Bytes : Zlib.Byte_Array;
+         Continue : in out Boolean);
+      Password : String := "")
+      return Stream_Result;
+
+   --  Stream_Payload_File, reading only through Input.
+   function Stream_Payload_Source
+     (Input    : in out Archive.Archives.Byte_Sources.Byte_Source'Class;
       Item     : Archive.Archives.Entries.Archive_Entry;
       Consumer : not null access procedure
         (Bytes : Zlib.Byte_Array;
