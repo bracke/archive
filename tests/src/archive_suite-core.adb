@@ -181,6 +181,7 @@ package body Archive_Suite.Core is
 
    procedure Test_Format_Detection (T : in out AUnit.Test_Cases.Test_Case'Class);
    procedure Test_Zip_Index (T : in out AUnit.Test_Cases.Test_Case'Class);
+   procedure Test_Zip64_Matrix (T : in out AUnit.Test_Cases.Test_Case'Class);
    procedure Test_Gzip_Reader (T : in out AUnit.Test_Cases.Test_Case'Class);
    procedure Test_Zlib_Adapter_Limits (T : in out AUnit.Test_Cases.Test_Case'Class);
    procedure Test_Reader_Dispatch (T : in out AUnit.Test_Cases.Test_Case'Class);
@@ -514,6 +515,7 @@ package body Archive_Suite.Core is
    begin
       AUnit.Test_Cases.Registration.Register_Routine (T, Test_Format_Detection'Access, "format detection");
       AUnit.Test_Cases.Registration.Register_Routine (T, Test_Zip_Index'Access, "zip central directory index");
+      AUnit.Test_Cases.Registration.Register_Routine (T, Test_Zip64_Matrix'Access, "zip64 field matrix");
       AUnit.Test_Cases.Registration.Register_Routine (T, Test_Gzip_Reader'Access, "gzip logical archive reader");
       AUnit.Test_Cases.Registration.Register_Routine
         (T, Test_Zlib_Adapter_Limits'Access, "zlib adapter limits and cancellation");
@@ -3211,6 +3213,192 @@ package body Archive_Suite.Core is
                  "multi-disk zip is rejected explicitly");
       end;
    end Test_Zip_Index;
+
+   --  ZIP64 in every shape a writer may give one stored entry "a.txt"
+   --  holding "abc": any of the central directory's three 32-bit fields
+   --  (uncompressed size, compressed size, local header offset) marked
+   --  16#FFFF_FFFF# with its value in the ZIP64 extra, in that order and only
+   --  those marked; the local header's sizes marked too or not; the extra
+   --  after another one; a ZIP64 end record with its locator, and then the
+   --  end record's own fields marked. Each must index and read "abc"
+   --  verified. Then the malformed: an extra too short for what is marked,
+   --  a ZIP64 offset that is wrong, and end records that disagree.
+   procedure Test_Zip64_Matrix (T : in out AUnit.Test_Cases.Test_Case'Class) is
+      pragma Unreferenced (T);
+      Name : constant String := "a.txt";
+      Text : constant String := "abc";
+      CRC  : constant := 16#3524_41C2#;
+
+      type Shape is record
+         Uncomp, Comp, Offset : Boolean := False;
+         Local_Marked  : Boolean := False;
+         Leading_Extra : Boolean := False;
+         Record_64     : Boolean := False;
+         EOCD_Markers  : Boolean := False;
+         Short_Extra   : Boolean := False;
+         Wrong_Offset  : Boolean := False;
+         Record_Count  : Natural := 1;
+         Record_Size   : Natural := 44;
+         Locator_Disks : Natural := 1;
+         Record_Gap    : Natural := 0;
+      end record;
+
+      function Build (S : Shape) return Zlib.Byte_Array is
+         Marked : constant Natural :=
+           Boolean'Pos (S.Uncomp) + Boolean'Pos (S.Comp) + Boolean'Pos (S.Offset);
+         Local_Extra : constant Natural := (if S.Local_Marked then 20 else 0);
+         Leading : constant Natural := (if S.Leading_Extra then 8 else 0);
+         Zip64_Extra : constant Natural :=
+           (if Marked = 0 then 0 elsif S.Short_Extra then 4 + 8 * Marked - 8 else 4 + 8 * Marked);
+         Central_Extra : constant Natural := Leading + Zip64_Extra;
+         Central : constant Natural := 30 + Name'Length + Local_Extra + Text'Length;
+         Central_Size : constant Natural := 46 + Name'Length + Central_Extra;
+         Record_At : constant Natural := Central + Central_Size;
+         Locator_At : constant Natural := Record_At + (if S.Record_64 then 56 + S.Record_Gap else 0);
+         EOCD : constant Natural := Locator_At + (if S.Record_64 then 20 else 0);
+         Bytes : Zlib.Byte_Array (1 .. EOCD + 22) := [others => 0];
+         Cursor : Natural;
+      begin
+         Put32 (Bytes, 0, 16#0403_4B50#);
+         Put16 (Bytes, 4, 45);
+         Put32_U (Bytes, 14, CRC);
+         if S.Local_Marked then
+            Put32_U (Bytes, 18, 16#FFFF_FFFF#);
+            Put32_U (Bytes, 22, 16#FFFF_FFFF#);
+         else
+            Put32 (Bytes, 18, Text'Length);
+            Put32 (Bytes, 22, Text'Length);
+         end if;
+         Put16 (Bytes, 26, Name'Length);
+         Put16 (Bytes, 28, Local_Extra);
+         Put_Text (Bytes, 30, Name);
+         if S.Local_Marked then
+            Put16 (Bytes, 30 + Name'Length, 16#0001#);
+            Put16 (Bytes, 32 + Name'Length, 16);
+            Put64 (Bytes, 34 + Name'Length, Text'Length);
+            Put64 (Bytes, 42 + Name'Length, Text'Length);
+         end if;
+         Put_Text (Bytes, 30 + Name'Length + Local_Extra, Text);
+
+         Put32 (Bytes, Central, 16#0201_4B50#);
+         Put16 (Bytes, Central + 4, 45);
+         Put16 (Bytes, Central + 6, 45);
+         Put32_U (Bytes, Central + 16, CRC);
+         Put32_U (Bytes, Central + 20, (if S.Comp then 16#FFFF_FFFF# else Text'Length));
+         Put32_U (Bytes, Central + 24, (if S.Uncomp then 16#FFFF_FFFF# else Text'Length));
+         Put16 (Bytes, Central + 28, Name'Length);
+         Put16 (Bytes, Central + 30, Central_Extra);
+         Put32_U (Bytes, Central + 42, (if S.Offset then 16#FFFF_FFFF# else 0));
+         Put_Text (Bytes, Central + 46, Name);
+         Cursor := Central + 46 + Name'Length;
+         if S.Leading_Extra then
+            --  An extra of another kind (an extended timestamp) first.
+            Put16 (Bytes, Cursor, 16#5455#);
+            Put16 (Bytes, Cursor + 2, 4);
+            Cursor := Cursor + 8;
+         end if;
+         if Marked > 0 then
+            Put16 (Bytes, Cursor, 16#0001#);
+            Put16 (Bytes, Cursor + 2, Zip64_Extra - 4);
+            Cursor := Cursor + 4;
+            for Field in 1 .. 3 loop
+               if Cursor < Central + Central_Size
+                 and then (case Field is when 1 => S.Uncomp, when 2 => S.Comp, when others => S.Offset)
+               then
+                  Put64 (Bytes, Cursor, (if Field = 3 then (if S.Wrong_Offset then 1 else 0) else Text'Length));
+                  Cursor := Cursor + 8;
+               end if;
+            end loop;
+         end if;
+
+         if S.Record_64 then
+            Put32 (Bytes, Record_At, 16#0606_4B50#);
+            Put64 (Bytes, Record_At + 4, S.Record_Size);
+            Put16 (Bytes, Record_At + 12, 45);
+            Put16 (Bytes, Record_At + 14, 45);
+            Put64 (Bytes, Record_At + 24, S.Record_Count);
+            Put64 (Bytes, Record_At + 32, S.Record_Count);
+            Put64 (Bytes, Record_At + 40, Central_Size);
+            Put64 (Bytes, Record_At + 48, Central);
+            Put32 (Bytes, Locator_At, 16#0706_4B50#);
+            Put64 (Bytes, Locator_At + 8, Record_At);
+            Put32 (Bytes, Locator_At + 16, S.Locator_Disks);
+         end if;
+         Put32 (Bytes, EOCD, 16#0605_4B50#);
+         if S.EOCD_Markers then
+            Put16 (Bytes, EOCD + 8, 16#FFFF#);
+            Put16 (Bytes, EOCD + 10, 16#FFFF#);
+            Put32_U (Bytes, EOCD + 12, 16#FFFF_FFFF#);
+            Put32_U (Bytes, EOCD + 16, 16#FFFF_FFFF#);
+         else
+            Put16 (Bytes, EOCD + 8, 1);
+            Put16 (Bytes, EOCD + 10, 1);
+            Put32 (Bytes, EOCD + 12, Central_Size);
+            Put32 (Bytes, EOCD + 16, Central);
+         end if;
+         return Bytes;
+      end Build;
+
+      function Label (S : Shape) return String is
+        ((if S.Uncomp then " uncompressed" else "") & (if S.Comp then " compressed" else "")
+         & (if S.Offset then " offset" else "") & (if S.Local_Marked then " local" else "")
+         & (if S.Leading_Extra then " after-another-extra" else "")
+         & (if S.Record_64 then " end-record" else "") & (if S.EOCD_Markers then " end-markers" else ""));
+
+      procedure Reads (S : Shape) is
+         Bytes : constant Zlib.Byte_Array := Build (S);
+         Parsed : constant Archive.Archives.Readers.Zip.Zip_Index_Result := Index_Zip (Bytes);
+      begin
+         Assert (Parsed.Status = Archive.Archives.Errors.Ok and then Natural (Parsed.Entries.Length) = 1,
+                 "zip64" & Label (S) & " indexes: " & Parsed.Status'Image);
+         declare
+            Item : constant Archive.Archives.Entries.Archive_Entry := Parsed.Entries.Element (1);
+            Payload : constant Test_Stream_Result := Stream_Zip_Payload (Bytes, Item);
+         begin
+            Assert (Item.Uncompressed.Present and then Item.Uncompressed.Value = Text'Length,
+                    "zip64" & Label (S) & " size");
+            Assert (Payload.Status = Archive.Archives.Errors.Ok
+                    and then Payload.Integrity = Archive.Archives.Entries.Verified
+                    and then Payload.Bytes_Written = Text'Length
+                    and then Payload.Bytes (1) = Character'Pos ('a')
+                    and then Payload.Bytes (3) = Character'Pos ('c'),
+                    "zip64" & Label (S) & " reads: " & Payload.Status'Image);
+         end;
+      end Reads;
+
+      procedure Refused (S : Shape; What : String) is
+         Parsed : constant Archive.Archives.Readers.Zip.Zip_Index_Result := Index_Zip (Build (S));
+      begin
+         Assert (Parsed.Status /= Archive.Archives.Errors.Ok, "zip64 " & What & " refused");
+      end Refused;
+   begin
+      for Uncomp in Boolean loop
+         for Comp in Boolean loop
+            for Offset in Boolean loop
+               for Local_Marked in Boolean loop
+                  for Leading_Extra in Boolean loop
+                     for Record_64 in Boolean loop
+                        Reads ((Uncomp => Uncomp, Comp => Comp, Offset => Offset, Local_Marked => Local_Marked,
+                                Leading_Extra => Leading_Extra, Record_64 => Record_64, others => <>));
+                     end loop;
+                  end loop;
+               end loop;
+            end loop;
+         end loop;
+      end loop;
+      Reads ((Uncomp | Comp | Offset | Record_64 | EOCD_Markers => True, others => <>));
+      Reads ((Record_64 | EOCD_Markers => True, others => <>));
+      Refused ((Uncomp => True, Short_Extra => True, others => <>), "extra short of the uncompressed size");
+      Refused ((Comp | Offset => True, Short_Extra => True, others => <>), "extra short of the offset");
+      Refused ((Uncomp | Comp | Offset => True, Short_Extra => True, others => <>), "extra short of the third field");
+      Refused ((Offset => True, Wrong_Offset => True, others => <>), "wrong local header offset");
+      Refused ((EOCD_Markers => True, others => <>), "end markers without an end record");
+      Refused ((Record_64 => True, Record_Count => 2, others => <>), "end record counting two entries");
+      Refused ((Record_64 => True, Record_Size => 43, others => <>), "end record too short");
+      Refused ((Record_64 => True, Record_Size => 52, others => <>), "end record past its locator");
+      Refused ((Record_64 => True, Locator_Disks => 2, others => <>), "locator of two disks");
+      Refused ((Record_64 => True, Record_Gap => 8, others => <>), "end record short of its locator");
+   end Test_Zip64_Matrix;
 
    procedure Test_Gzip_Reader (T : in out AUnit.Test_Cases.Test_Case'Class) is
       pragma Unreferenced (T);
