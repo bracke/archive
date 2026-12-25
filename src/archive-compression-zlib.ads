@@ -20,7 +20,11 @@ package Archive.Compression.Zlib is
       Max_Ratio        : Positive := 1_000;
    end record;
 
-   type Stream_Step_Result (Length : Natural := 0) is record
+   --  No default for Length: with one the type would be definite, and GNAT
+   --  sizes a definite result for the largest Length there could be -- a
+   --  2 GiB secondary-stack block for every call, never touched but counted
+   --  against any memory ceiling. Without it each result is the size it is.
+   type Stream_Step_Result (Length : Natural) is record
       Status : Archive.Archives.Errors.Error_Code := Archive.Archives.Errors.Ok;
       Input_Bytes        : Natural := 0;
       Unused_Input_Bytes : Natural := 0;

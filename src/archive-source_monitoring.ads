@@ -18,7 +18,11 @@ package Archive.Source_Monitoring is
       Modified_Time : Ada.Calendar.Time := Ada.Calendar.Time_Of (1970, 1, 1);
    end record;
 
-   type Probe_Result (Length : Natural := 0) is record
+   --  No default for Length: with one the type would be definite, and GNAT
+   --  sizes a definite result for the largest Length there could be -- a
+   --  2 GiB secondary-stack block for every call, never touched but counted
+   --  against any memory ceiling. Without it each result is the size it is.
+   type Probe_Result (Length : Natural) is record
       Status      : Source_Status := Source_Missing;
       Fingerprint : Source_Fingerprint;
       Bytes       : Zlib.Byte_Array (1 .. Length);

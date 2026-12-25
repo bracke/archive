@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `Stream_Step_Result`, `Buffered_Source` and `Probe_Result` no longer give `Length` a default. With one the
+  types were definite, and GNAT sized each returned result for the largest length there could be: every inflate
+  step reserved a 2 GiB secondary-stack block. It was never touched, but it counted against any memory ceiling (a
+  reader of many chapters held 4.5 GB of address space for 350 MB of data). Code that declared one of these
+  without a value must now give the length or an initial value.
+
 - The toolbar ends in a search field. Click it or press Ctrl+F and type to show only the
   entries whose names match; Escape clears the filter, and a second Escape leaves the field.
 
