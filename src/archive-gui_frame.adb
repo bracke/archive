@@ -478,9 +478,8 @@ package body Archive.GUI_Frame is
       end if;
       Guikit.Widgets.Draw_Tooltip
         (Result.Overlay_Rectangles, Result.Overlay_Text, W, H, Box_X, Box_Y, Box_W, Box_H,
-         Guikit.Draw.Overlay_Color, Guikit.Draw.Border_Color,
          Box_X + Toolbar_Button_Padding, Box_Y + 4, Box_W - 2 * Toolbar_Button_Padding, Line_H,
-         Label, False, Guikit.Draw.Text_Color);
+         Label, False);
    end Draw_Tip;
 
    --  The path bar, in the toolbar: a field holding the folders from the
@@ -517,7 +516,7 @@ package body Archive.GUI_Frame is
          return;
       end if;
       Guikit.Widgets.Draw_Input_Field
-        (Result.Rectangles, W, H, X, Y, Box_W, Box_H, Guikit.Draw.Input_Color, Guikit.Draw.Border_Color);
+        (Result.Rectangles, W, H, X, Y, Box_W, Box_H);
       --  The bar's name is a screen reader's; an empty bar shows no text.
       Add_Accessibility
         (Result.Accessibility, Guikit.Draw.Role_Pane, X, Y, Box_W, Box_H, Shell.Breadcrumb_Label);
@@ -569,11 +568,11 @@ package body Archive.GUI_Frame is
          Text_Y : constant Natural := Y + (if Box_H > Line_H then (Box_H - Line_H) / 2 else 0);
          Cursor : constant Natural := Natural'Min (Shell.Filter_Cursor, Typed'Length);
          View   : constant Guikit.Text_Fields.View :=
-           Guikit.Text_Fields.View_Of (Typed, Cursor, Text_W, Line_H, Caret_Width => 2);
+           Guikit.Text_Fields.View_Of (Typed, Cursor, Text_W, Line_H,
+             Caret_Width => Guikit.Layout.Caret_Width (Line_H));
       begin
          Guikit.Widgets.Draw_Input_Field
-           (Result.Rectangles, W, H, X, Y, Box_W, Box_H, Guikit.Draw.Input_Color,
-            (if Shell.Filter_Editing then Guikit.Draw.Selection_Color else Guikit.Draw.Border_Color));
+           (Result.Rectangles, W, H, X, Y, Box_W, Box_H, Active => Shell.Filter_Editing);
          if Typed = "" then
             if not Shell.Filter_Editing then
                Add_Text (Result.Text, X + Pad, Text_Y, Text_W, Line_H, Shell.Filter_Placeholder,
@@ -598,7 +597,7 @@ package body Archive.GUI_Frame is
          end if;
          if Shell.Filter_Editing then
             Guikit.Widgets.Draw_Caret
-              (Result.Rectangles, W, H, X + Pad + View.Caret_X, Text_Y, 2, Line_H, Guikit.Draw.Text_Color);
+              (Result.Rectangles, W, H, X + Pad + View.Caret_X, Text_Y, Line_H, Line_H);
          end if;
          Add_Accessibility
            (Result.Accessibility, Guikit.Draw.Role_Text_Input, X, Y, Box_W, Box_H,
@@ -690,8 +689,6 @@ package body Archive.GUI_Frame is
             begin
                Guikit.Item_Grid.Draw_Item_Background
                  (Result.Rectangles, Shell.Layout.Content_W, H, Cell, Background,
-                  Guikit.Draw.Selection_Color, Guikit.Draw.Hovered_Item_Color,
-                  Guikit.Draw.Selected_Item_Color, Guikit.Draw.Pane_Color,
                   --  A row of the details list has the stripe; an icon's block has not.
                   Selection_Stripe => View = Guikit.Item_Grid.Details);
                if Cell.Icon_Size > 0 then
@@ -706,17 +703,13 @@ package body Archive.GUI_Frame is
                end if;
                Guikit.Item_Grid.Draw_Name_Field
                  (Result.Rectangles, Result.Text, Shell.Layout.Content_W, H, Cell, View,
-                  False, Row.Focused, Row.Synthetic, Row.Name, 0, 20,
-                  Guikit.Draw.Text_Color, Guikit.Draw.Muted_Text_Color,
-                  Guikit.Draw.Border_Color, Guikit.Draw.Selection_Color,
-                  Guikit.Draw.Text_Color);
+                  False, Row.Focused, Row.Synthetic, Row.Name, 0, 20);
                if View = Guikit.Item_Grid.Details then
                   Guikit.Item_Grid.Draw_Details_Row
                     (Result.Rectangles, Result.Text, Tips, Shell.Layout.Content_W, H, Cell, 20,
                      Row.Modified_Text, Row.Size_Text, Row.Kind_Text,
                      Row.Method_Text, Row.Path_Text, Row.Modified_Tooltip,
-                     To_Unbounded_String (""), Row.Synthetic, Guikit.Draw.Text_Color,
-                     Guikit.Draw.Muted_Text_Color, Guikit.Draw.Border_Color);
+                     To_Unbounded_String (""), Row.Synthetic);
                end if;
                --  Named as the entry, described with its kind and size in
                --  the catalogue's words (Archive.UI.Build_Content_Rows).
@@ -1194,7 +1187,6 @@ package body Archive.GUI_Frame is
          (Title               => To_Unbounded_String (""),
           Empty_State         => Shell.Preview_Panel.State_Text,
           Line_Height         => Archive.UI.Default_Line_Height,
-          Text_Padding        => 12,
           Show_Alternate_Rows => True),
          Rows,
          Draw_Chrome => False);
@@ -1372,8 +1364,7 @@ package body Archive.GUI_Frame is
                Guikit.Widgets.Draw_Menu_Panel
                  (Result.Overlay_Rectangles, W, H, Rows.First_Element.X, Rows.First_Element.Y,
                   Rows.First_Element.Width,
-                  Rows.Last_Element.Y + Rows.Last_Element.Height - Rows.First_Element.Y,
-                  Guikit.Draw.Overlay_Color, Guikit.Draw.Border_Color);
+                  Rows.Last_Element.Y + Rows.Last_Element.Height - Rows.First_Element.Y);
                --  A menu of the commands that did not fit, named as the
                --  button that opened it.
                Add_Accessibility
@@ -1408,8 +1399,7 @@ package body Archive.GUI_Frame is
 
       if Shell.Dialog.Visible then
          Guikit.Widgets.Draw_Menu_Panel
-           (Result.Overlay_Rectangles, W, H, W / 4, H / 4, W / 2, H / 4,
-            Guikit.Draw.Overlay_Color, Guikit.Draw.Border_Color);
+           (Result.Overlay_Rectangles, W, H, W / 4, H / 4, W / 2, H / 4);
          Add_Text (Result.Overlay_Text, W / 4 + 16, H / 4 + 16, W / 2 - 32, 24, Shell.Dialog.Title);
          Add_Accessibility
            (Result.Accessibility, Guikit.Draw.Role_Dialog, W / 4, H / 4, W / 2, H / 4,
@@ -1427,11 +1417,11 @@ package body Archive.GUI_Frame is
                Text_W  : constant Natural := (if Field_W > 12 then Field_W - 12 else 0);
                Typed   : constant String := To_String (Shell.Dialog.Text);
                View    : constant Guikit.Text_Fields.View :=
-                 Guikit.Text_Fields.View_Of (Typed, Shell.Dialog.Cursor, Text_W, Line_H, Caret_Width => 2);
+                 Guikit.Text_Fields.View_Of (Typed, Shell.Dialog.Cursor, Text_W, Line_H,
+                   Caret_Width => Guikit.Layout.Caret_Width (Line_H));
             begin
                Guikit.Widgets.Draw_Input_Field
-                 (Result.Overlay_Rectangles, W, H, Field_X, Field_Y, Field_W, Field_H,
-                  Guikit.Draw.Input_Color, Guikit.Draw.Selection_Color);
+                 (Result.Overlay_Rectangles, W, H, Field_X, Field_Y, Field_W, Field_H, Active => True);
                if Text_W > 0 and then Typed'Length > View.Skip_Bytes then
                   Result.Overlay_Text.Append
                     (Guikit.Draw.Text_Command'
@@ -1450,8 +1440,7 @@ package body Archive.GUI_Frame is
                         Clip_Bottom  => 0));
                end if;
                Guikit.Widgets.Draw_Caret
-                 (Result.Overlay_Rectangles, W, H, Field_X + 6 + View.Caret_X, Field_Y + 4, 2, Line_H,
-                  Guikit.Draw.Text_Color);
+                 (Result.Overlay_Rectangles, W, H, Field_X + 6 + View.Caret_X, Field_Y + 4, Line_H, Line_H);
                Add_Text
                  (Result.Overlay_Text, Field_X, Field_Y + Field_H + 8, Field_W, Line_H, Shell.Dialog.Hint,
                   Guikit.Draw.Muted_Text_Color);
@@ -1470,8 +1459,7 @@ package body Archive.GUI_Frame is
             Draw_Settings_Overlay (Result, Shell, W, H);
          else
             Guikit.Widgets.Draw_Menu_Panel
-              (Result.Overlay_Rectangles, W, H, W / 5, H / 5, (W * 3) / 5, (H * 3) / 5,
-               Guikit.Draw.Overlay_Color, Guikit.Draw.Border_Color);
+              (Result.Overlay_Rectangles, W, H, W / 5, H / 5, (W * 3) / 5, (H * 3) / 5);
             Add_Text (Result.Overlay_Text, W / 5 + 16, H / 5 + 16, (W * 3) / 5 - 32, 24,
                       Shell.Overlay.Accessible_Name);
          end if;
