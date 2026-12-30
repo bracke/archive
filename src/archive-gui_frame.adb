@@ -385,7 +385,8 @@ package body Archive.GUI_Frame is
                Italic       => False,
                Mirror_Glyph => False,
                Cut_Columns  => Guikit.Draw.Auto_Cut,
-               Clip_Bottom  => 0));
+               Clip_Bottom  => 0,
+               others       => <>));
       end if;
    end Add_Text;
 
@@ -593,7 +594,8 @@ package body Archive.GUI_Frame is
                   Italic       => False,
                   Mirror_Glyph => False,
                   Cut_Columns  => View.Cut_Columns,
-                  Clip_Bottom  => 0));
+                  Clip_Bottom  => 0,
+                  others       => <>));
          end if;
          if Shell.Filter_Editing then
             Guikit.Widgets.Draw_Caret
@@ -879,7 +881,8 @@ package body Archive.GUI_Frame is
                Max           => 0,
                Enabled       => True,
                Display       => <>,
-               Help          => To_Unbounded_String ("")));
+               Help          => To_Unbounded_String (""),
+               others        => <>));
       end Add_Section;
 
       procedure Add_Toggle
@@ -900,7 +903,8 @@ package body Archive.GUI_Frame is
                Max           => 0,
                Enabled       => True,
                Display       => <>,
-               Help          => To_Unbounded_String ("")));
+               Help          => To_Unbounded_String (""),
+               others        => <>));
       end Add_Toggle;
 
       procedure Add_View_Choice is
@@ -926,7 +930,8 @@ package body Archive.GUI_Frame is
                Max           => 0,
                Enabled       => True,
                Display       => <>,
-               Help          => To_Unbounded_String ("")));
+               Help          => To_Unbounded_String (""),
+               others        => <>));
       end Add_View_Choice;
 
       --  The font: automatic, or an installed monospaced family (the rows are
@@ -971,7 +976,8 @@ package body Archive.GUI_Frame is
                Max           => 0,
                Enabled       => True,
                Display       => <>,
-               Help          => To_Unbounded_String ("")));
+               Help          => To_Unbounded_String (""),
+               others        => <>));
       end Add_Font_Choice;
    begin
       Add_Section (Shell.Settings.General_Section_Label);
@@ -1437,7 +1443,8 @@ package body Archive.GUI_Frame is
                         Italic       => False,
                         Mirror_Glyph => False,
                         Cut_Columns  => View.Cut_Columns,
-                        Clip_Bottom  => 0));
+                        Clip_Bottom  => 0,
+                        others       => <>));
                end if;
                Guikit.Widgets.Draw_Caret
                  (Result.Overlay_Rectangles, W, H, Field_X + 6 + View.Caret_X, Field_Y + 4, Line_H, Line_H);
