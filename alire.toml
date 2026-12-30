@@ -50,6 +50,7 @@ a11y = "*"
 
 [[pins]]
 a11y = { path = "../a11ykit" }
+regexp = { path = "../regexp" }  # guikit's regexp helper
 
 [[depends-on]]
 tarlib = "*"
