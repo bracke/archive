@@ -891,7 +891,10 @@ package body Archive_Suite.Core is
       Block_First        : constant Natural := Input'First + 12;
       Old_Unpadded_Size  : constant Natural :=
         Natural (Input (Index_First + 2));
-      Old_Check_Pos      : constant Natural := Block_First + Old_Unpadded_Size - 4;
+      --  The check follows the block's padding to a multiple of four bytes,
+      --  which the unpadded size leaves out.
+      Old_Check_Pos      : constant Natural :=
+        Block_First + (Old_Unpadded_Size - 4 + 3) / 4 * 4;
       Result             : Zlib.Byte_Array (Input'First .. Input'Last + 4);
       Out_Pos            : Natural := Result'First;
       New_Footer_First   : Natural;
@@ -4352,7 +4355,8 @@ package body Archive_Suite.Core is
         Encoded_By_File_Encoder (Plain, "dispatch-zstd", Zlib.Zstd_File'Access);
       Xz : constant Zlib.Byte_Array :=
         Encoded_By_File_Encoder (Plain, "dispatch-xz", Encode_XZ_File'Access);
-      Xz_Unsupported_Check : constant Zlib.Byte_Array := XZ_With_Check_Id (Xz, 10);
+      --  A check no revision of the format assigns (10 is SHA-256).
+      Xz_Unsupported_Check : constant Zlib.Byte_Array := XZ_With_Check_Id (Xz, 15);
       Xz_CRC64 : constant Zlib.Byte_Array := XZ_With_CRC64 (Xz, Plain);
       Xz_Block_One : constant Zlib.Byte_Array :=
         Encoded_By_File_Encoder
