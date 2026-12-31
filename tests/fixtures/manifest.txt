@@ -12,8 +12,8 @@ fixture id=iso-basic path=generated:iso-basic format=iso purpose=iso-open-index 
 fixture id=cab-stored-basic path=generated:cab-stored-basic format=cab purpose=cab-stored-open-index size=77 crc32=23B5A7C8
 fixture id=cab-mszip-basic path=generated:cab-mszip-basic format=cab purpose=cab-mszip-open-index size=81 crc32=3EE32048
 fixture id=cab-unsupported-method path=generated:cab-unsupported-method format=cab purpose=cab-unsupported-method size=77 crc32=67F88E19
-fixture id=xz-unsupported-check path=generated:xz-unsupported-check format=xz purpose=xz-unsupported-check size=56 crc32=C7296238
-fixture id=xz-basic path=generated:xz-basic format=xz purpose=xz-open-index size=56 crc32=2CB5327A
+fixture id=xz-unsupported-check path=generated:xz-unsupported-check format=xz purpose=xz-unsupported-check size=56 crc32=3CDB03EA
+fixture id=xz-basic path=generated:xz-basic format=xz purpose=xz-open-index size=56 crc32=CCA32250
 fixture id=seven-zip-basic path=generated:seven-zip-basic format=7z purpose=seven-zip-open-index size=97 crc32=23675528
 fixture id=seven-zip-encrypted path=generated:seven-zip-encrypted format=7z purpose=seven-zip-encrypted-unsupported size=163 crc32=5FE648EF
 fixture id=rar-unsupported path=generated:rar-unsupported format=rar purpose=rar-malformed-header size=20 crc32=EAEAB33A
@@ -22,7 +22,7 @@ fixture id=rar-compressed-method path=generated:rar-compressed-method format=rar
 fixture id=rar-encrypted path=generated:rar-encrypted format=rar purpose=rar4-encrypted-visible-unsupported size=72 crc32=7215A256
 fixture id=rar5-unsupported path=generated:rar5-unsupported format=rar purpose=rar5-unsupported-format size=20 crc32=32AAFBC4
 fixture id=split-zip-unsupported path=generated:split-zip-unsupported format=split_zip purpose=split-zip-unsupported-format size=8 crc32=5B7D7655
-fixture id=bzip2-basic path=generated:bzip2-basic format=bzip2 purpose=bzip2-open-index size=38 crc32=ED9E5814
+fixture id=bzip2-basic path=generated:bzip2-basic format=bzip2 purpose=bzip2-open-index size=38 crc32=27DBF911
 fixture id=zstd-basic path=generated:zstd-basic format=zstd purpose=zstd-open-index size=20 crc32=E3C7BD95
 fixture id=zip-stored-basic path=generated:zip-stored-basic format=zip purpose=zip-stored-open-index size=111 crc32=91E2A6FC
 fixture id=zip-deflate-basic path=generated:zip-deflate-basic format=zip purpose=zip-deflate-open-index size=113 crc32=9ABAE3AF

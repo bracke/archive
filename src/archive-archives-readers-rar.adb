@@ -26,8 +26,8 @@ package body Archive.Archives.Readers.Rar is
          Items : constant Zlib.Archive_Entry_Array :=
            Zlib.List_Rar_File_Entries (Path, Status);
       begin
-         --  At listing time zlib reports Unsupported_Method only for a
-         --  non-RAR4 marker (e.g. RAR5); the app calls that Unsupported_Format.
+         --  At listing time zlib reports Unsupported_Method for a layout it
+         --  does not read; the app calls that Unsupported_Format.
          Result.Status :=
            (if Status = Zlib.Unsupported_Method
             then Archive.Archives.Errors.Unsupported_Format

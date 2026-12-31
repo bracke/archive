@@ -2067,7 +2067,8 @@ procedure Check_All is
       Header_Flags : Zlib.Byte_Array (1 .. 2);
       Footer_First : Natural;
    begin
-      Result (Result'First + 7) := 10;
+      --  A check no revision of the format assigns (10 is SHA-256).
+      Result (Result'First + 7) := 15;
       Header_Flags (1) := Result (Result'First + 6);
       Header_Flags (2) := Result (Result'First + 7);
       Put32_U
@@ -2076,7 +2077,7 @@ procedure Check_All is
          Interfaces.Unsigned_32 (CRC32_Compute (Header_Flags)));
 
       Footer_First := Result'Last - 11;
-      Result (Footer_First + 9) := 10;
+      Result (Footer_First + 9) := 15;
       Put32_U
         (Result,
          Footer_First - Result'First,
@@ -2743,8 +2744,9 @@ procedure Check_All is
             Fail ("generated RAR4 unsupported-subtype fixture should remain indexable");
          end if;
       elsif Id = "rar5-unsupported" then
-         if Opened.Status /= Archive.Archives.Errors.Unsupported_Format then
-            Fail ("generated RAR5 should be rejected as unsupported");
+         --  zlib reads RAR5; this one's header has a wrong checksum.
+         if Opened.Status /= Archive.Archives.Errors.Invalid_Format then
+            Fail ("generated RAR5 with a damaged header should be rejected as invalid");
          end if;
       elsif Id = "split-zip-unsupported" then
          if Opened.Status /= Archive.Archives.Errors.Unsupported_Format then

@@ -589,9 +589,9 @@ procedure Release_Report is
          elsif Id = "cab-unsupported-method" then
             return (True, 77, "67F88E19");
          elsif Id = "xz-unsupported-check" then
-            return (True, 56, "C7296238");
+            return (True, 56, "3CDB03EA");
          elsif Id = "xz-basic" then
-            return (True, 56, "2CB5327A");
+            return (True, 56, "CCA32250");
          elsif Id = "seven-zip-basic" then
             return (True, 97, "23675528");
          elsif Id = "seven-zip-encrypted" then
@@ -609,7 +609,7 @@ procedure Release_Report is
          elsif Id = "split-zip-unsupported" then
             return (True, 8, "5B7D7655");
          elsif Id = "bzip2-basic" then
-            return (True, 38, "ED9E5814");
+            return (True, 38, "27DBF911");
          elsif Id = "zstd-basic" then
             return (True, 20, "E3C7BD95");
          elsif Id = "zip-stored-basic" then
