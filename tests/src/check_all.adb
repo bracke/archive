@@ -2050,10 +2050,20 @@ procedure Check_All is
       return Bytes;
    end Generated_Iso;
 
+   --  Zlib.XZ_LZMA2_File with its settings left as they are.
+   procedure Encode_XZ_File
+     (Input_Path      : String;
+      Output_Path     : String;
+      Max_Input_Bytes : Natural;
+      Status          : out Zlib.Status_Code) is
+   begin
+      Zlib.XZ_LZMA2_File (Input_Path, Output_Path, Max_Input_Bytes, Status);
+   end Encode_XZ_File;
+
    function Generated_Xz_Unsupported_Check return Zlib.Byte_Array is
       Result : Zlib.Byte_Array :=
         Generated_By_File_Encoder
-          (Payload_ABC, "xz-unsupported-check", Zlib.XZ_LZMA2_File'Access);
+          (Payload_ABC, "xz-unsupported-check", Encode_XZ_File'Access);
       Header_Flags : Zlib.Byte_Array (1 .. 2);
       Footer_First : Natural;
    begin
@@ -2080,7 +2090,7 @@ procedure Check_All is
    begin
       return
         Generated_By_File_Encoder
-          (Payload_ABC, "xz", Zlib.XZ_LZMA2_File'Access);
+          (Payload_ABC, "xz", Encode_XZ_File'Access);
    end Generated_Xz;
 
    function Generated_BZip2 return Zlib.Byte_Array is

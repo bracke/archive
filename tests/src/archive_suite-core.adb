@@ -213,6 +213,16 @@ package body Archive_Suite.Core is
       Output_Path     : String;
       Max_Input_Bytes : Natural;
       Status          : out Zlib.Status_Code);
+
+   --  Zlib.XZ_LZMA2_File with its settings left as they are.
+   procedure Encode_XZ_File
+     (Input_Path      : String;
+      Output_Path     : String;
+      Max_Input_Bytes : Natural;
+      Status          : out Zlib.Status_Code) is
+   begin
+      Zlib.XZ_LZMA2_File (Input_Path, Output_Path, Max_Input_Bytes, Status);
+   end Encode_XZ_File;
    function Encoded_By_File_Encoder
      (Payload : Zlib.Byte_Array;
       Stem    : String;
@@ -4341,20 +4351,20 @@ package body Archive_Suite.Core is
       Zstd : constant Zlib.Byte_Array :=
         Encoded_By_File_Encoder (Plain, "dispatch-zstd", Zlib.Zstd_File'Access);
       Xz : constant Zlib.Byte_Array :=
-        Encoded_By_File_Encoder (Plain, "dispatch-xz", Zlib.XZ_LZMA2_File'Access);
+        Encoded_By_File_Encoder (Plain, "dispatch-xz", Encode_XZ_File'Access);
       Xz_Unsupported_Check : constant Zlib.Byte_Array := XZ_With_Check_Id (Xz, 10);
       Xz_CRC64 : constant Zlib.Byte_Array := XZ_With_CRC64 (Xz, Plain);
       Xz_Block_One : constant Zlib.Byte_Array :=
         Encoded_By_File_Encoder
           ([1 => Zlib.Byte (Character'Pos ('a'))],
            "dispatch-xz-block-one",
-           Zlib.XZ_LZMA2_File'Access);
+           Encode_XZ_File'Access);
       Xz_Block_Two : constant Zlib.Byte_Array :=
         Encoded_By_File_Encoder
           ([1 => Zlib.Byte (Character'Pos ('b')),
             2 => Zlib.Byte (Character'Pos ('c'))],
            "dispatch-xz-block-two",
-           Zlib.XZ_LZMA2_File'Access);
+           Encode_XZ_File'Access);
       Xz_Two_Blocks : constant Zlib.Byte_Array :=
         XZ_Two_Block (Xz_Block_One, Xz_Block_Two);
       Tar : constant Zlib.Byte_Array := One_File_Tar;
