@@ -13712,7 +13712,8 @@ package body Archive_Suite.Core is
             Shell.Layout.Content_Y := 40;
             Shell.Layout.Content_H := 400;
             Drawn := Archive.Gui_Frame.Build (Shell);
-            Assert (Has ("first line", Guikit.Draw.Text_Color) and then Has ("second line", Guikit.Draw.Text_Color),
+            Assert (Has ("first line", Guikit.Draw.Syntax_Text_Color)
+                    and then Has ("second line", Guikit.Draw.Syntax_Text_Color),
                     "a text preview's lines are rows of their own, without their line ends");
             Assert (Has (To_String (Shell.Preview_Panel.State_Text), Guikit.Draw.Muted_Text_Color),
                     "under the preview's state");

@@ -611,7 +611,7 @@ procedure Release_Report is
          elsif Id = "bzip2-basic" then
             return (True, 38, "ED9E5814");
          elsif Id = "zstd-basic" then
-            return (True, 19, "F4A2B9CC");
+            return (True, 20, "E3C7BD95");
          elsif Id = "zip-stored-basic" then
             return (True, 111, "91E2A6FC");
          elsif Id = "zip-deflate-basic" then
